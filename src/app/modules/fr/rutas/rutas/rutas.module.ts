@@ -8,6 +8,7 @@ import { RutasPageComponent } from "./pages/rutas-page/rutas-page.component";
 import { AddRutaComponent } from "./pages/add-ruta/add-ruta.component";
 import { DetalleRutaComponent } from "./pages/detalle-ruta/detalle-ruta.component";
 import { RutasSharedModule } from "../shared/rutas-shared.module";
+import { CondicionesComercialesSharedModule } from "../../administracion/condiciones-comerciales-shared/condiciones-comerciales-shared.module";
 
 @NgModule({
   declarations: [RutasPageComponent, AddRutaComponent, DetalleRutaComponent],
@@ -18,6 +19,7 @@ import { RutasSharedModule } from "../shared/rutas-shared.module";
     ReactiveFormsModule,
     AngularMaterialModule,
     RutasSharedModule,
+    CondicionesComercialesSharedModule,
   ],
 })
 export class RutasModule {}

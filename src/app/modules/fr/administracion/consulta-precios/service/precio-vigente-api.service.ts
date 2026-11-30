@@ -37,12 +37,13 @@ interface IPrecioBackend {
   precioFinal: number | null;
   reglaAplicada: IReglaBackend | null;
   candidatas: IReglaBackend[];
+  /** Proporcional (utils/precioFr.js): veces = floor(cantidad / porCada), uno o varios regalos. */
   bonificaciones: {
     promocionId: number;
     titulo: string;
-    cantidadMin: number | null;
-    articuloBonificado: string | null;
-    cantidadBonificada: number | null;
+    porCada: number | null;
+    veces: number;
+    articulos: { articulo: string; cantidadPorVez: number | null; cantidad: number | null }[];
   }[];
   avisos?: string[];
 }
@@ -103,7 +104,9 @@ export class PrecioVigenteApiService {
   private _adaptar(r: IResponse<IPrecioBackend | null>, filtro: IFiltroPrecio): Observable<IResponse<IPrecioVigente | null>> {
     const d = r.result;
     if (!r.success || !d || !d.articulo) return of({ ...r, result: null });
-    const bonificados = [...new Set(d.bonificaciones.map((b) => b.articuloBonificado).filter((a): a is string => !!a))];
+    const bonificados = [
+      ...new Set(d.bonificaciones.flatMap((b) => (b.articulos || []).map((a) => a.articulo)).filter((a): a is string => !!a)),
+    ];
     const descripciones = bonificados.length
       ? forkJoin(bonificados.map((a) => this._catalogos.describirValor("A", a)))
       : of([] as string[]);
@@ -130,10 +133,14 @@ export class PrecioVigenteApiService {
             BONIFICACIONES: d.bonificaciones.map((b) => ({
               PROMOCION_ID: b.promocionId,
               DESCRIPCION: b.titulo,
-              CANTIDAD_MIN: b.cantidadMin,
-              ARTICULO: b.articuloBonificado,
-              ARTICULO_DESCRIPCION: b.articuloBonificado ? descDe.get(b.articuloBonificado) ?? null : null,
-              CANTIDAD: b.cantidadBonificada,
+              POR_CADA: b.porCada,
+              VECES: b.veces,
+              ARTICULOS: (b.articulos || []).map((a) => ({
+                ARTICULO: a.articulo,
+                ARTICULO_DESCRIPCION: descDe.get(a.articulo) ?? null,
+                CANTIDAD_POR_VEZ: a.cantidadPorVez,
+                CANTIDAD: a.cantidad,
+              })),
             })),
             AVISOS: d.avisos ?? [],
           },

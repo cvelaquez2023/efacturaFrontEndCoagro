@@ -237,6 +237,101 @@
       <mat-icon inline>add_business</mat-icon> para agregar una.
     </p>
   </div>
+
+  <mat-divider class="ar-divider"></mat-divider>
+
+  <div class="ar-section-head">
+    <h3 class="ar-section-title">Parámetros del dispositivo</h3>
+  </div>
+
+  <mat-expansion-panel class="ar-flete" [expanded]="true">
+    <mat-expansion-panel-header>
+      <mat-panel-title>
+        <mat-icon class="ar-flete-icon">local_shipping</mat-icon>
+        Fletes
+      </mat-panel-title>
+      <mat-panel-description>
+        <span class="ar-flete-estado" [class.activo]="flete.usa">
+          {{ flete.usa ? "Cobra flete" : "No cobra flete" }}
+        </span>
+        <span *ngIf="flete.usa" class="ar-flete-resumen">
+          pedidos menores a {{ flete.minimo | currency: "USD" }} ·
+          {{ flete.monto | currency: "USD" }} + IVA
+        </span>
+      </mat-panel-description>
+    </mat-expansion-panel-header>
+
+    <p *ngIf="filas.length === 0" class="ar-flete-aviso">
+      <mat-icon inline>info</mat-icon>
+      El flete se guarda junto con los consecutivos: agregue primero la compañía
+      con sus consecutivos.
+    </p>
+
+    <mat-checkbox
+      [(ngModel)]="flete.usa"
+      [disabled]="filas.length === 0"
+      class="ar-flete-check"
+      >Cobrar flete cuando el pedido no llega al mínimo</mat-checkbox
+    >
+
+    <div class="row g-3">
+      <div class="col-12 col-md-3">
+        <mat-form-field appearance="outline">
+          <mat-label>Pedido mínimo</mat-label>
+          <span matPrefix>$&nbsp;</span>
+          <input
+            matInput
+            type="number"
+            min="0"
+            step="0.01"
+            [(ngModel)]="flete.minimo"
+            [disabled]="filas.length === 0"
+          />
+          <mat-hint>Con IVA y descuentos</mat-hint>
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-3">
+        <mat-form-field appearance="outline">
+          <mat-label>Monto del flete</mat-label>
+          <span matPrefix>$&nbsp;</span>
+          <input
+            matInput
+            type="number"
+            min="0"
+            step="0.01"
+            [(ngModel)]="flete.monto"
+            [disabled]="filas.length === 0"
+          />
+          <mat-hint>Sin IVA · con IVA {{ montoFleteConIva | currency: "USD" }}</mat-hint>
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-6">
+        <app-buscador-erp
+          tipo="articulo"
+          etiqueta="Artículo del flete"
+          [texto]="flete.articuloTexto"
+          [deshabilitado]="filas.length === 0"
+          (seleccion)="elegirArticuloFlete($any($event))"
+        ></app-buscador-erp>
+      </div>
+    </div>
+
+    <p class="ar-flete-explica" [class.apagado]="!flete.usa">
+      <mat-icon inline>lightbulb</mat-icon>
+      <ng-container *ngIf="flete.usa; else sinFlete">
+        Si un pedido suma menos de
+        <strong>{{ flete.minimo | currency: "USD" }}</strong> (con IVA y
+        descuentos), la handheld le agrega
+        <strong>{{ articuloFleteNombre || flete.articulo }}</strong> por
+        <strong>{{ flete.monto | currency: "USD" }} + IVA</strong>
+        ({{ montoFleteConIva | currency: "USD" }}). Si llega al mínimo, no se cobra.
+      </ng-container>
+      <ng-template #sinFlete>
+        Esta ruta no cobra flete: los pedidos bajan sin la línea de flete sin
+        importar el monto.
+      </ng-template>
+    </p>
+  </mat-expansion-panel>
 </div>
 <div mat-dialog-actions [align]="'end'">
   <button mat-raised-button color="basic" mat-dialog-close>Cerrar</button>

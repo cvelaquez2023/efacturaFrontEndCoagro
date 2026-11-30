@@ -34,6 +34,22 @@ import {
   F1SelectorComponent,
   IF1Item,
 } from "../../../shared/f1-selector/f1-selector.component";
+import { CatalogosComercialesService } from "../../../../administracion/condiciones-comerciales-shared/catalogos-comerciales.service";
+import { ICodigoNombre } from "../../../../administracion/condiciones-comerciales-shared/condiciones-comerciales.model";
+
+/** Flete por ruta (columnas USA_FLETE, MINIMO_FLETE, MONTO_FLETE, ARTICULO_FLETE de
+ *  RUTA_CONSECUT_RT). Valores por defecto = los de Softland. */
+export interface IFleteRuta {
+  usa: boolean;
+  minimo: number | null;
+  monto: number | null;
+  articulo: string;
+  /** "103 - SERVICIO A DOMICILIO", para el buscador. */
+  articuloTexto: string;
+}
+const FLETE_DEFECTO = { minimo: 200, monto: 3.5, articulo: "103" };
+/** IVA de El Salvador, solo para mostrar el flete con IVA. */
+const IVA = 0.13;
 
 /** Columnas NOT NULL de RUTA_CONSECUT_RT (el backend las exige en el POST). */
 const CONSECUTIVOS_REQUERIDOS: {
@@ -62,17 +78,28 @@ export class AddRutaComponent {
   filas: ICompaniaConsecutivoRuta[] = [];
   filaSeleccionada: ICompaniaConsecutivoRuta | null = null;
 
+  /** Parámetros del dispositivo · Fletes. Se guardan con los consecutivos (misma fila). */
+  flete: IFleteRuta = {
+    usa: false,
+    minimo: FLETE_DEFECTO.minimo,
+    monto: FLETE_DEFECTO.monto,
+    articulo: FLETE_DEFECTO.articulo,
+    articuloTexto: FLETE_DEFECTO.articulo,
+  };
+
   constructor(
     private _formBuilder: FormBuilder,
     private _rutaApiService: RutaApiService,
     private _rutaConsecutApiService: RutaConsecutRtApiService,
     private _snotifyService: SnotifyService,
     private _dialog: MatDialog,
+    private _catalogos: CatalogosComercialesService,
     @Inject(MAT_DIALOG_DATA) public ediData: IResponseRuta,
     private _dialogRef: MatDialogRef<AddRutaComponent>
   ) {
     this._loadFormGroup();
     this._cargarConsecutivos();
+    if (!this.ediData) this._resolverArticuloFlete();
   }
 
   private _loadFormGroup(): void {
@@ -106,9 +133,13 @@ export class AddRutaComponent {
             });
             return;
           }
-          if (!response.result) return;
+          if (!response.result) {
+            this._resolverArticuloFlete();
+            return;
+          }
           this.filas = [this._filaDesdeBd(response.result)];
           this.filaSeleccionada = this.filas[0];
+          this._fleteDesdeBd(response.result);
         },
         error: () =>
           this._snotifyService.error(
@@ -135,6 +166,68 @@ export class AddRutaComponent {
       resolucionFactura: "",
       resolucionDevolucion: "",
     };
+  }
+
+  // ---------------------------------------------------------------- Fletes
+
+  private _numero(valor: number | string | null | undefined): number | null {
+    if (valor === null || valor === undefined || valor === "") return null;
+    const n = Number(valor);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  private _fleteDesdeBd(c: IResponseRutaConsecutRt): void {
+    const articulo = String(c.ARTICULO_FLETE ?? "").trim() || FLETE_DEFECTO.articulo;
+    this.flete = {
+      usa: String(c.USA_FLETE ?? "N").trim() === "S",
+      minimo: this._numero(c.MINIMO_FLETE) ?? FLETE_DEFECTO.minimo,
+      monto: this._numero(c.MONTO_FLETE) ?? FLETE_DEFECTO.monto,
+      articulo,
+      articuloTexto: articulo,
+    };
+    this._resolverArticuloFlete();
+  }
+
+  /** Muestra "código - nombre" del artículo de flete (nunca solo el código). */
+  private _resolverArticuloFlete(): void {
+    const codigo = this.flete.articulo;
+    if (!codigo) return;
+    this._catalogos.articulo(codigo).subscribe((a) => {
+      if (this.flete.articulo !== codigo) return;
+      const nombre = a?.DESCRIPCION ? String(a.DESCRIPCION).trim() : "";
+      this.flete.articuloTexto = nombre ? `${codigo} - ${nombre}` : codigo;
+      this.articuloFleteNombre = nombre;
+    });
+  }
+
+  articuloFleteNombre = "";
+
+  elegirArticuloFlete(seleccion: ICodigoNombre | null): void {
+    this.flete.articulo = seleccion?.codigo ?? "";
+    this.articuloFleteNombre = seleccion?.nombre ? String(seleccion.nombre).trim() : "";
+    this.flete.articuloTexto = seleccion ? `${seleccion.codigo} - ${this.articuloFleteNombre}` : "";
+  }
+
+  get montoFleteConIva(): number {
+    // En centavos: 3.50 * 113 = 395.5 -> 396 (evita el 3.9549999 del punto flotante).
+    return Math.round((this.flete.monto ?? 0) * (100 + IVA * 100)) / 100;
+  }
+
+  /** Mensaje si el flete no se puede guardar; null si está bien. Mismas reglas que el backend. */
+  private _errorFlete(): string | null {
+    const f = this.flete;
+    for (const [valor, nombre] of [
+      [f.minimo, "El pedido mínimo"],
+      [f.monto, "El monto del flete"],
+    ] as [number | null, string][]) {
+      if (valor !== null && valor < 0) return `${nombre} no puede ser negativo`;
+    }
+    if (!f.usa) return null;
+    if (!this.filas.length) return "Para cobrar flete la ruta necesita sus consecutivos";
+    if (!(f.minimo && f.minimo > 0)) return "Indique el pedido mínimo (mayor a 0) para cobrar flete";
+    if (!(f.monto && f.monto > 0)) return "Indique el monto del flete (mayor a 0)";
+    if (!f.articulo) return "Elija el artículo que se agrega como flete";
+    return null;
   }
 
   seleccionarFilaConsecutivo(fila: ICompaniaConsecutivoRuta): void {
@@ -241,6 +334,13 @@ export class AddRutaComponent {
         return;
       }
     }
+    const errorFlete = this._errorFlete();
+    if (errorFlete) {
+      this._snotifyService.warning(errorFlete, {
+        position: SnotifyPosition.rightTop,
+      });
+      return;
+    }
     const data: ICreateRutaModel = {
       ruta: this.rutaField.value as string,
       descripcion: this.descripcionField.value as string,
@@ -306,6 +406,10 @@ export class AddRutaComponent {
       recibo: texto(fila.reciboCobro),
       notacredito: texto(fila.notaCredito) || null,
       ncfConsumidorF: texto(fila.ncfConsumidorFinal) || null,
+      usaFlete: this.flete.usa ? "S" : "N",
+      minimoFlete: this.flete.minimo,
+      montoFlete: this.flete.monto,
+      articuloFlete: this.flete.articulo || null,
     };
   }
 

@@ -94,20 +94,20 @@
           </div>
           <div class="col-4 col-md-1">
             <mat-form-field appearance="outline" class="campo">
-              <mat-label>{{ tipo === "B" ? "Compre" : "Mín." }}</mat-label>
-              <input matInput type="number" min="1" step="1" formControlName="cantidadMin" />
+              <mat-label>{{ tipo === "B" ? "Por cada" : "Mín." }}</mat-label>
+              <input matInput type="number" min="1" step="1" formControlName="cantidadMin" [required]="tipo === 'B'" />
             </mat-form-field>
           </div>
           <div class="col-6 col-md-2" *ngIf="tipo === 'D'">
             <mat-form-field appearance="outline" class="campo">
               <mat-label>Descuento %</mat-label>
-              <input matInput type="number" min="0" max="100" step="0.5" formControlName="descuento" required />
+              <input matInput type="number" min="0" max="100" step="0.5" formControlName="descuento" />
             </mat-form-field>
           </div>
           <div class="col-6 col-md-2" *ngIf="tipo === 'P'">
             <mat-form-field appearance="outline" class="campo">
               <mat-label>Precio $ sin IVA</mat-label>
-              <input matInput type="number" min="0" step="0.01" formControlName="precioEspecial" required />
+              <input matInput type="number" min="0" step="0.01" formControlName="precioEspecial" />
             </mat-form-field>
           </div>
           <div class="col-2 col-md-1 d-flex justify-content-end">
@@ -127,25 +127,49 @@
       </div>
     </div>
 
-    <!-- Bonificación -->
+    <!-- Bonificación: uno o varios productos regalados -->
     <div class="bloque" *ngIf="tipo === 'B'">
-      <div class="bloque-titulo"><span>Producto que se regala</span></div>
-      <div class="row g-2">
-        <div class="col-12 col-md-9">
-          <app-buscador-erp
-            tipo="articulo"
-            etiqueta="Artículo bonificado"
-            placeholder="Código o nombre"
-            [texto]="textoBonificado"
-            [requerido]="true"
-            (seleccion)="elegirBonificado($event)"
-          ></app-buscador-erp>
-        </div>
-        <div class="col-12 col-md-3">
-          <mat-form-field appearance="outline" class="campo">
-            <mat-label>Cantidad gratis</mat-label>
-            <input matInput type="number" min="1" step="1" formControlName="cantidadBonificada" />
-          </mat-form-field>
+      <div class="bloque-titulo">
+        <span>Productos que se regalan</span>
+        <button mat-stroked-button type="button" color="primary" (click)="agregarBonificado()">
+          <mat-icon>add</mat-icon> Regalo
+        </button>
+      </div>
+      <p class="texto-ayuda">
+        Proporcional: por cada <strong>"Por cada"</strong> unidades de un producto se regala la cantidad indicada de
+        <strong>cada</strong> regalo. Ej.: por cada 10, regalo A × 1 y B × 2 → si compra 25, se lleva 2 de A y 4 de B.
+      </p>
+      <div class="fila-producto" *ngFor="let b of bonificados.controls; let i = index" [formGroup]="filaBonificado(i)">
+        <div class="row g-2 align-items-start">
+          <div class="col-12 col-md-8">
+            <app-buscador-erp
+              tipo="articulo"
+              etiqueta="Artículo que se regala"
+              placeholder="Código o nombre"
+              [texto]="textosBonificado[i] || ''"
+              [requerido]="true"
+              (seleccion)="elegirBonificado(i, $event)"
+            ></app-buscador-erp>
+          </div>
+          <div class="col-8 col-md-3">
+            <mat-form-field appearance="outline" class="campo">
+              <mat-label>Cantidad gratis</mat-label>
+              <input matInput type="number" min="1" step="1" formControlName="cantidad" />
+            </mat-form-field>
+          </div>
+          <div class="col-4 col-md-1 d-flex justify-content-end">
+            <button
+              mat-icon-button
+              color="warn"
+              type="button"
+              (click)="quitarBonificado(i)"
+              [disabled]="bonificados.length === 1"
+              matTooltip="Quitar regalo"
+              aria-label="Quitar regalo"
+            >
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
         </div>
       </div>
     </div>

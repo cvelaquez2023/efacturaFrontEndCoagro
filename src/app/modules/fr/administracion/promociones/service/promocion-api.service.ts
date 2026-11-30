@@ -30,8 +30,6 @@ interface IFilaPromocionBackend {
   FECHA_INICIO: string;
   FECHA_FIN: string;
   DESTINO: "T" | "R" | "K" | "C";
-  ARTICULO_BONIFICADO: string | null;
-  CANTIDAD_BONIFICADA: number | string | null;
   ACTIVA: string;
   productos?: {
     ID: number;
@@ -42,6 +40,8 @@ interface IFilaPromocionBackend {
     PRECIO_ESPECIAL: number | string | null;
   }[];
   destinos?: { TIPO: "R" | "K" | "C"; VALOR: string }[];
+  /** FR_PROMOCION_BONIFICADO: artículos regalados (solo tipo B). */
+  bonificados?: { ID: number; ARTICULO: string; CANTIDAD: number | string }[];
 }
 
 /** DECIMAL de SQL Server llega como texto. */
@@ -139,10 +139,12 @@ export class PromocionApiService {
       fechaInicio: p.FECHA_INICIO,
       fechaFin: p.FECHA_FIN,
       destino: p.DESTINO,
-      articuloBonificado: p.ARTICULO_BONIFICADO,
-      cantidadBonificada: p.CANTIDAD_BONIFICADA,
+      bonificados: p.bonificados.map((b) => ({
+        articulo: b.ARTICULO,
+        cantidad: b.CANTIDAD,
+        descripcion: b.ARTICULO_DESCRIPCION,
+      })),
       activa: p.ACTIVA,
-      articuloBonificadoDescripcion: p.ARTICULO_BONIFICADO_DESCRIPCION ?? undefined,
       productos: p.productos.map((x) => ({
         alcance: x.ALCANCE,
         valor: x.VALOR,
@@ -169,7 +171,7 @@ export class PromocionApiService {
     const clientes = new Set<string>();
     filas.forEach((p) => {
       (p.productos || []).forEach((x) => valores.add(`${x.ALCANCE}|${String(x.VALOR).trim()}`));
-      if (p.ARTICULO_BONIFICADO) articulos.add(String(p.ARTICULO_BONIFICADO).trim());
+      (p.bonificados || []).forEach((b) => articulos.add(String(b.ARTICULO).trim()));
       (p.destinos || []).filter((d) => d.TIPO === "C").forEach((d) => clientes.add(String(d.VALOR).trim()));
     });
     const lv = [...valores];
@@ -196,7 +198,6 @@ export class PromocionApiService {
           const activa = p.ACTIVA === "N" ? "N" : "S";
           const inicio = soloFecha(p.FECHA_INICIO);
           const fin = soloFecha(p.FECHA_FIN);
-          const bonificado = p.ARTICULO_BONIFICADO ? String(p.ARTICULO_BONIFICADO).trim() : null;
           return {
             ID: p.ID,
             TITULO: p.TITULO,
@@ -205,9 +206,14 @@ export class PromocionApiService {
             FECHA_INICIO: inicio,
             FECHA_FIN: fin,
             DESTINO: p.DESTINO,
-            ARTICULO_BONIFICADO: bonificado,
-            ARTICULO_BONIFICADO_DESCRIPCION: bonificado ? descArt.get(bonificado) || bonificado : null,
-            CANTIDAD_BONIFICADA: numONull(p.CANTIDAD_BONIFICADA),
+            bonificados: (p.bonificados || []).map((b) => {
+              const articulo = String(b.ARTICULO).trim();
+              return {
+                ARTICULO: articulo,
+                ARTICULO_DESCRIPCION: descArt.get(articulo) || articulo,
+                CANTIDAD: Number(b.CANTIDAD),
+              };
+            }),
             ACTIVA: activa,
             ESTADO: estadoRegla(activa, inicio, fin, fecha),
             productos: (p.productos || []).map((x) => {
@@ -234,11 +240,11 @@ export class PromocionApiService {
 
   /** Quita los campos que solo usa el modo prueba (descripciones) antes de enviar al backend. */
   private _limpio(body: IPromocionBody): IPromocionBody {
-    const { articuloBonificadoDescripcion: _a, ...resto } = body;
     return {
-      ...resto,
+      ...body,
       productos: body.productos.map(({ valorDescripcion: _v, ...p }) => p),
       destinos: body.destinos.map(({ descripcion: _d, ...d }) => d),
+      bonificados: body.tipo === "B" ? body.bonificados.map(({ descripcion: _d, ...b }) => b) : [],
     };
   }
 
@@ -248,6 +254,7 @@ export class PromocionApiService {
       ESTADO: estadoRegla(p.ACTIVA, p.FECHA_INICIO, p.FECHA_FIN, fecha),
       productos: p.productos.map((x) => ({ ...x })),
       destinos: p.destinos.map((d) => ({ ...d })),
+      bonificados: p.bonificados.map((b) => ({ ...b })),
     };
   }
 
@@ -268,10 +275,14 @@ export class PromocionApiService {
       FECHA_INICIO: body.fechaInicio,
       FECHA_FIN: body.fechaFin,
       DESTINO: body.destino,
-      ARTICULO_BONIFICADO: body.tipo === "B" ? body.articuloBonificado : null,
-      ARTICULO_BONIFICADO_DESCRIPCION:
-        body.tipo === "B" ? body.articuloBonificadoDescripcion || body.articuloBonificado : null,
-      CANTIDAD_BONIFICADA: body.tipo === "B" ? body.cantidadBonificada : null,
+      bonificados:
+        body.tipo === "B"
+          ? body.bonificados.map((b) => ({
+              ARTICULO: b.articulo,
+              ARTICULO_DESCRIPCION: b.descripcion || b.articulo,
+              CANTIDAD: b.cantidad ?? 0,
+            }))
+          : [],
       ACTIVA: body.activa,
       ESTADO: estadoRegla(body.activa, body.fechaInicio, body.fechaFin, hoyIso()),
       productos: body.productos.map((x) => ({

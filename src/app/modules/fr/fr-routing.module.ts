@@ -246,6 +246,13 @@ const routes: Routes = [
       ),
   },
   {
+    path: PATHS_FR_PAGES.fichaTecnica.onLyPath,
+    loadChildren: () =>
+      import("../fr/administracion/ficha-tecnica/ficha-tecnica.module").then(
+        (m) => m.FichaTecnicaModule
+      ),
+  },
+  {
     path: PATHS_FR_PAGES.bonificacionesDescuentos.onLyPath,
     loadChildren: () =>
       import("../fr/administracion/bonificaciones-descuentos/bonificaciones-descuentos.module").then(

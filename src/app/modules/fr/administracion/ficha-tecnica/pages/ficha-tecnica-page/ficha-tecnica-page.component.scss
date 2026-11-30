@@ -1,0 +1,57 @@
+.ficha {
+  .intro {
+    color: #5f6368;
+    font-size: 13px;
+    margin: -4px 0 10px;
+  }
+
+  .filtros {
+    margin-bottom: 12px;
+
+    .campo {
+      width: 100%;
+    }
+
+    .acciones {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+
+    .contador {
+      color: #5f6368;
+      font-size: 13px;
+    }
+
+    ::ng-deep .mat-form-field-wrapper {
+      padding-bottom: 0;
+    }
+  }
+
+  .tabla {
+    width: 100%;
+
+    .codigo {
+      font-weight: 600;
+      color: #1b2a5c;
+      white-space: nowrap;
+    }
+
+    .huerfana {
+      color: #c62828;
+      font-size: 13px;
+    }
+
+    .col-acciones {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .vacio {
+      padding: 20px;
+      text-align: center;
+      color: #5f6368;
+    }
+  }
+}

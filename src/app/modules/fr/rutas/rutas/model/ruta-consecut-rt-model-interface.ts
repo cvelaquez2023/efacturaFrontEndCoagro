@@ -16,6 +16,11 @@ export interface IResponseRutaConsecutRt {
   PEDIDO_DESCUENTO: string;
   NOTACREDITO: string | null;
   NCF_CONSUMIDOR_F: string | null;
+  /** Flete por ruta (Parámetros del dispositivo). DECIMAL puede llegar como texto. */
+  USA_FLETE?: string | null;
+  MINIMO_FLETE?: number | string | null;
+  MONTO_FLETE?: number | string | null;
+  ARTICULO_FLETE?: string | null;
 }
 
 export interface IRutaConsecutRtModel {
@@ -27,6 +32,12 @@ export interface IRutaConsecutRtModel {
   pedidoDescuento: string;
   notacredito: string | null;
   ncfConsumidorF: string | null;
+  /** Flete: si el pedido (con IVA y descuentos) no llega a minimoFlete, la handheld agrega
+   *  una línea del artículo articuloFlete por montoFlete (sin IVA). */
+  usaFlete?: "S" | "N";
+  minimoFlete?: number | null;
+  montoFlete?: number | null;
+  articuloFlete?: string | null;
 }
 
 export interface ICreateRutaConsecutRtModel extends IRutaConsecutRtModel {

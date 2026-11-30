@@ -1,88 +1,146 @@
-<div class="fr-page">
-<h2 class="fr-title">Devoluciones Pendientes de Carga</h2>
+<div class="fr-page devoluciones">
+  <h2 class="fr-title">Devoluciones</h2>
+  <p class="intro">
+    Notas de crédito emitidas desde las handhelds. Solo consulta: se crean en la handheld y llegan al sincronizar.
+  </p>
 
-<div class="fr-card fr-toolbar">
-<form class="fr-search">
-  <mat-form-field class="full-with" appearance="fill">
-    <input
-      matInput
-      (keyup)="applyFilter($event)"
-      placeholder="Buscar Devolucion"
-      #input
-    />
-  </mat-form-field>
-</form>
-</div>
-<div class="fr-table-wrap">
-  <table mat-table [dataSource]="listDevoluciones" matSort>
-    <ng-container matColumnDef="codigo">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header
-        >Devolucion</th
-      >
-      <td mat-cell *matCellDef="let element">{{ element.codigo }}</td>
-    </ng-container>
-    <ng-container matColumnDef="ruta">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header>Ruta</th>
-      <td mat-cell *matCellDef="let element">{{ element.ruta }}</td>
-    </ng-container>
-    <ng-container matColumnDef="cliente">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header
-        >Cliente</th
-      >
-      <td mat-cell *matCellDef="let element">{{ element.cliente }}</td>
-    </ng-container>
-    <ng-container matColumnDef="documentoReferencia">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header
-        >Documento Referencia</th
-      >
-      <td mat-cell *matCellDef="let element">{{
-        element.documentoReferencia || "-"
-      }}</td>
-    </ng-container>
-    <ng-container matColumnDef="cantidadLineas">
-      <th mat-header-cell class="fr-num" *matHeaderCellDef mat-sort-header
-        >Lineas</th
-      >
-      <td mat-cell class="fr-num" *matCellDef="let element">{{
-        element.cantidadLineas
-      }}</td>
-    </ng-container>
-    <ng-container matColumnDef="fecha">
-      <th mat-header-cell class="fr-center" *matHeaderCellDef mat-sort-header>Fecha</th>
-      <td mat-cell class="fr-center" *matCellDef="let element">{{
-        element.fecha | date: "shortDate"
-      }}</td>
-    </ng-container>
-    <ng-container matColumnDef="lote">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header>Lote</th>
-      <td mat-cell *matCellDef="let element">{{
-        element.lote || "Pendiente"
-      }}</td>
-    </ng-container>
-    <ng-container matColumnDef="actions">
-      <th mat-header-cell *matHeaderCellDef class="fr-col-actions">Acciones</th>
-      <td mat-cell *matCellDef="let element" class="fr-col-actions">
-        <button
-          mat-icon-button
-          (click)="clickEdit(element)"
-          matTooltip="Definir lote"
-        >
-          <mat-icon>edit</mat-icon>
-        </button>
-      </td>
-    </ng-container>
+  <form class="fr-card filtros" [formGroup]="filtros" (ngSubmit)="buscar()">
+    <div class="row g-2">
+      <div class="col-12 col-md-4 col-lg-3">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Ruta</mat-label>
+          <mat-select formControlName="ruta">
+            <mat-option value="">Todas</mat-option>
+            <mat-option *ngFor="let r of rutas" [value]="r.RUTA">{{ r.RUTA }} - {{ r.DESCRIPCION }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-8 col-lg-5">
+        <app-buscador-erp
+          tipo="cliente"
+          etiqueta="Cliente"
+          placeholder="Código o nombre del cliente"
+          [texto]="textoCliente"
+          (seleccion)="elegirCliente($any($event))"
+        ></app-buscador-erp>
+      </div>
+      <div class="col-6 col-lg-2">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Desde</mat-label>
+          <input matInput [matDatepicker]="dpDesde" formControlName="desde" />
+          <mat-datepicker-toggle matSuffix [for]="dpDesde"></mat-datepicker-toggle>
+          <mat-datepicker #dpDesde></mat-datepicker>
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-lg-2">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Hasta</mat-label>
+          <input matInput [matDatepicker]="dpHasta" formControlName="hasta" />
+          <mat-datepicker-toggle matSuffix [for]="dpHasta"></mat-datepicker-toggle>
+          <mat-datepicker #dpHasta></mat-datepicker>
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-4 col-lg-3">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>N° nota de crédito</mat-label>
+          <input matInput formControlName="notaCredito" autocomplete="off" />
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-4 col-lg-4">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Documento de referencia (CCF)</mat-label>
+          <input matInput formControlName="referencia" autocomplete="off" placeholder="Parte del número" />
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-4 col-lg-5 acciones">
+        <span class="contador">{{ totalRegistros }} nota(s) de crédito</span>
+        <button mat-stroked-button type="button" (click)="limpiar()">Limpiar</button>
+        <button mat-raised-button color="warn" type="submit"><mat-icon>search</mat-icon> Buscar</button>
+      </div>
+    </div>
+  </form>
 
-    <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-    <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-    <tr class="mat-row" *matNoDataRow>
-      <td class="mat-cell fr-empty" colspan="8">
-        No hay datos que coincidan con el filtro
-      </td>
-    </tr>
-  </table>
-  <mat-paginator
-    [pageSizeOptions]="[10, 25, 75, 100]"
-    showFirstLastButtons
-  ></mat-paginator>
-</div>
+  <div class="fr-table-wrap">
+    <table mat-table [dataSource]="notas" class="tabla">
+      <ng-container matColumnDef="numero">
+        <th mat-header-cell *matHeaderCellDef>Nota de crédito</th>
+        <td mat-cell *matCellDef="let n" class="codigo">{{ n.NUM_DEV }}</td>
+      </ng-container>
+      <ng-container matColumnDef="fecha">
+        <th mat-header-cell *matHeaderCellDef class="fr-center">Fecha</th>
+        <td mat-cell *matCellDef="let n" class="fr-center nowrap">{{ fecha(n.FEC_DEV) | date: "dd/MM/yyyy HH:mm" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="ruta">
+        <th mat-header-cell *matHeaderCellDef>Ruta</th>
+        <td mat-cell *matCellDef="let n">
+          <strong>{{ n.COD_ZON }}</strong>
+          <div class="secundario">{{ nombreRuta(n) }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="cliente">
+        <th mat-header-cell *matHeaderCellDef>Cliente</th>
+        <td mat-cell *matCellDef="let n">
+          {{ n.CLIENTE_NOMBRE || "(no existe en el ERP)" }}
+          <div class="secundario">{{ n.COD_CLT }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="motivo">
+        <th mat-header-cell *matHeaderCellDef>Motivo</th>
+        <td mat-cell *matCellDef="let n">
+          {{ n.MOTIVO || n.COD_MODIFICACION || "-" }}
+          <div class="secundario" *ngIf="n.RAZON_MODIF && n.RAZON_MODIF !== n.MOTIVO">{{ n.RAZON_MODIF }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="referencia">
+        <th mat-header-cell *matHeaderCellDef>Doc. referencia</th>
+        <td mat-cell *matCellDef="let n" class="referencia">{{ n.NUM_REF || "-" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="lineas">
+        <th mat-header-cell *matHeaderCellDef class="fr-num">Líneas</th>
+        <td mat-cell *matCellDef="let n" class="fr-num">{{ n.NUM_ITM }}</td>
+      </ng-container>
+      <ng-container matColumnDef="subtotal">
+        <th mat-header-cell *matHeaderCellDef class="fr-num">Subtotal</th>
+        <td mat-cell *matCellDef="let n" class="fr-num">{{ n.MON_SIV | currency: "USD" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="iva">
+        <th mat-header-cell *matHeaderCellDef class="fr-num">IVA</th>
+        <td mat-cell *matCellDef="let n" class="fr-num">{{ n.MON_IMP_VT | currency: "USD" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="total">
+        <th mat-header-cell *matHeaderCellDef class="fr-num">Total</th>
+        <td mat-cell *matCellDef="let n" class="fr-num"><strong>{{ total(n) | currency: "USD" }}</strong></td>
+      </ng-container>
+      <ng-container matColumnDef="estado">
+        <th mat-header-cell *matHeaderCellDef class="fr-center">Estado</th>
+        <td mat-cell *matCellDef="let n" class="fr-center">
+          <span class="estado" [class.anulada]="n.EST_DEV !== 'A'">{{ estados[n.EST_DEV] || n.EST_DEV }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="acciones">
+        <th mat-header-cell *matHeaderCellDef class="fr-col-actions">Acciones</th>
+        <td mat-cell *matCellDef="let n" class="fr-col-actions">
+          <button mat-icon-button type="button" matTooltip="Ver detalle" (click)="verDetalle(n)">
+            <mat-icon>visibility</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnas" class="fila" (dblclick)="verDetalle(row)"></tr>
+      <tr class="mat-row" *matNoDataRow>
+        <td class="mat-cell fr-empty" [attr.colspan]="columnas.length">
+          {{ cargando ? "Consultando..." : "No hay notas de crédito con esos filtros." }}
+        </td>
+      </tr>
+    </table>
+    <mat-paginator
+      [length]="totalRegistros"
+      [pageIndex]="page - 1"
+      [pageSize]="limit"
+      [pageSizeOptions]="[20, 50, 100]"
+      showFirstLastButtons
+      (page)="onPagina($event)"
+    ></mat-paginator>
+  </div>
 </div>

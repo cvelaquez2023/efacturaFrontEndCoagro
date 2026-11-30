@@ -1,14 +1,17 @@
-import { Observable } from "rxjs";
-import { HttpClient } from "@angular/common/http";
+import { EMPTY, Observable } from "rxjs";
+import { expand, reduce } from "rxjs/operators";
+import { HttpClient, HttpParams } from "@angular/common/http";
 import { Injectable } from "@angular/core";
 import { environment } from "src/environments/environment";
-import { IResponse } from "@app/shared/api-models-base-interface";
+import { IResponse, IResponsePaginada } from "@app/shared/api-models-base-interface";
 import {
   ICreateRutaAsignadaModel,
   IResponseRutaAsignada,
 } from "../model/asignacion-ruta-model-interface";
 
 const URL_RUTA_ASIGNADA = environment.host + "/fr/rutaAsignadaRt";
+/** Máximo que acepta el backend por página (utils/paginacion.js). */
+const LIMIT_PAGINA = 100;
 
 /**
  * Cabecera de Asignación de Ruta (agente, handheld, grupo artículo y bodega asignados a una
@@ -20,9 +23,35 @@ const URL_RUTA_ASIGNADA = environment.host + "/fr/rutaAsignadaRt";
 export class RutaAsignadaApiService {
   constructor(private _httpClient: HttpClient) {}
 
+  /** GET /fr/rutaAsignadaRt pagina (20 por defecto). Antes se pedía solo la primera página y, al
+   *  pasar de 20 asignaciones, las más nuevas (p. ej. RJB, RJA) no salían en Asignación de Rutas
+   *  aunque sí existían. Se recorren todas las páginas y se devuelve la lista completa. */
   getRutasAsignadas(): Observable<IResponse<IResponseRutaAsignada[]>> {
-    return this._httpClient.get<IResponse<IResponseRutaAsignada[]>>(
-      URL_RUTA_ASIGNADA
+    const pagina = (page: number) =>
+      this._httpClient.get<IResponsePaginada<IResponseRutaAsignada[]>>(
+        URL_RUTA_ASIGNADA,
+        { params: new HttpParams().set("page", page).set("limit", LIMIT_PAGINA) }
+      );
+    return pagina(1).pipe(
+      expand((response) =>
+        response.success &&
+        response.pagination &&
+        response.pagination.page < response.pagination.totalPages
+          ? pagina(response.pagination.page + 1)
+          : EMPTY
+      ),
+      reduce(
+        (acumulado: IResponse<IResponseRutaAsignada[]>, response) => ({
+          success: acumulado.success && response.success,
+          errors: response.success
+            ? acumulado.errors
+            : [...acumulado.errors, ...(response.errors || [])],
+          result: response.success
+            ? acumulado.result.concat(response.result || [])
+            : acumulado.result,
+        }),
+        { success: true, errors: [] as string[], result: [] as IResponseRutaAsignada[] }
+      )
     );
   }
   createRutaAsignada(

@@ -1,111 +1,168 @@
-import { AfterViewInit, Component, OnInit, ViewChild } from "@angular/core";
+import { Component, OnDestroy, OnInit } from "@angular/core";
+import { FormBuilder } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
-import { MatPaginator } from "@angular/material/paginator";
-import { MatSort } from "@angular/material/sort";
-import { MatTableDataSource } from "@angular/material/table";
+import { PageEvent } from "@angular/material/paginator";
 import { SnotifyPosition, SnotifyService } from "ng-snotify";
-import { DefinirLoteDevolucionComponent } from "../definir-lote-devolucion/definir-lote-devolucion.component";
-import { IDevolucionFr } from "../../model/devolucion-fr-model-interface";
+import { Subscription } from "rxjs";
+import { RutaApiService } from "../../../../rutas/rutas/service/ruta-api.service";
+import { DetalleNotaCreditoComponent } from "../../components/detalle-nota-credito/detalle-nota-credito.component";
+import {
+  ESTADOS_NC,
+  fechaLocal,
+  IFiltroNotaCredito,
+  INotaCredito,
+  totalNotaCredito,
+} from "../../model/nota-credito-model-interface";
+import { NotaCreditoApiService } from "../../service/nota-credito-api.service";
 
-// Pantalla solo visual: refleja "Devoluciones Pendientes de Carga" del manual (pag. 72),
-// no existe endpoint real en el backend para este catalogo.
-const MOCK_DEVOLUCIONES: IDevolucionFr[] = [
-  {
-    codigo: "DEV0001",
-    compania: "COAGRO2",
-    ruta: "R001",
-    cliente: "CL001",
-    bodega: "BODV",
-    documentoReferencia: "FAC0045",
-    estado: "Nuevo",
-    anulada: false,
-    cantidadLineas: 3,
-    fecha: "2026-08-05",
-    lote: "",
-  },
-  {
-    codigo: "DEV0002",
-    compania: "COAGRO2",
-    ruta: "R002",
-    cliente: "CL003",
-    bodega: "BODV",
-    documentoReferencia: "FAC0051",
-    estado: "Nuevo",
-    anulada: false,
-    cantidadLineas: 1,
-    fecha: "2026-08-06",
-    lote: "",
-  },
-  {
-    codigo: "DEV0003",
-    compania: "COAGRO2",
-    ruta: "R001",
-    cliente: "CL002",
-    bodega: "BODV",
-    documentoReferencia: "",
-    estado: "Nuevo",
-    anulada: false,
-    cantidadLineas: 2,
-    fecha: "2026-08-07",
-    lote: "",
-  },
-];
-
+/**
+ * Documentos → Devoluciones: consulta de las notas de crédito que emiten las handhelds
+ * (GET /fr/notaCredito). Solo lectura: no se crean ni editan desde la web.
+ */
 @Component({
   selector: "app-devoluciones-page",
   templateUrl: "./devoluciones-page.component.html",
   styleUrls: ["./devoluciones-page.component.scss"],
 })
-export class DevolucionesPageComponent implements OnInit, AfterViewInit {
+export class DevolucionesPageComponent implements OnInit, OnDestroy {
   constructor(
-    private _snotifyService: SnotifyService,
-    private _dialog: MatDialog
+    private _api: NotaCreditoApiService,
+    private _rutasApi: RutaApiService,
+    private _dialog: MatDialog,
+    private _snotify: SnotifyService,
+    private _fb: FormBuilder
   ) {}
 
-  listDevoluciones = new MatTableDataSource<IDevolucionFr>();
-  displayedColumns: string[] = [
-    "codigo",
+  readonly columnas = [
+    "numero",
+    "fecha",
     "ruta",
     "cliente",
-    "documentoReferencia",
-    "cantidadLineas",
-    "fecha",
-    "lote",
-    "actions",
+    "motivo",
+    "referencia",
+    "lineas",
+    "subtotal",
+    "iva",
+    "total",
+    "estado",
+    "acciones",
   ];
-  @ViewChild(MatSort) sort!: MatSort;
-  @ViewChild(MatPaginator) paginator!: MatPaginator;
+  readonly estados = ESTADOS_NC;
+  readonly total = totalNotaCredito;
+  readonly fecha = fechaLocal;
 
-  private _data: IDevolucionFr[] = [...MOCK_DEVOLUCIONES];
+  filtros = this._fb.group({
+    ruta: [""],
+    notaCredito: [""],
+    referencia: [""],
+    desde: [null as Date | null],
+    hasta: [null as Date | null],
+  });
+  /** Cliente elegido en el buscador del ERP (código). */
+  cliente = "";
+  textoCliente = "";
+
+  rutas: { RUTA: string; DESCRIPCION: string }[] = [];
+  notas: INotaCredito[] = [];
+  cargando = false;
+  totalRegistros = 0;
+  page = 1;
+  limit = 20;
+
+  private _consulta?: Subscription;
 
   ngOnInit(): void {
-    this.listDevoluciones.data = this._data;
+    this._rutasApi.getRutas().subscribe((r) => {
+      this.rutas = (r.result || [])
+        .map((x) => ({ RUTA: String(x.RUTA).trim(), DESCRIPCION: x.DESCRIPCION }))
+        .sort((a, b) => a.RUTA.localeCompare(b.RUTA));
+    });
+    this.consultar();
   }
 
-  ngAfterViewInit(): void {
-    this.listDevoluciones.paginator = this.paginator;
-    this.listDevoluciones.sort = this.sort;
+  ngOnDestroy(): void {
+    this._consulta?.unsubscribe();
   }
 
-  applyFilter(event: Event): void {
-    const filterValue = (event.target as HTMLInputElement).value;
-    this.listDevoluciones.filter = filterValue.trim().toLowerCase();
+  elegirCliente(item: { codigo: string; nombre: string } | null): void {
+    this.cliente = item?.codigo ?? "";
+    this.textoCliente = item ? `${item.codigo} - ${item.nombre}` : "";
   }
 
-  clickEdit(element: IDevolucionFr): void {
-    this._dialog
-      .open(DefinirLoteDevolucionComponent, { width: "720px", maxWidth: "96vw", data: element })
-      .afterClosed()
-      .subscribe((result: IDevolucionFr) => {
-        if (result) {
-          this._data = this._data.map((item) =>
-            item.codigo === element.codigo ? result : item
-          );
-          this.listDevoluciones.data = this._data;
-          this._snotifyService.info("El lote se registro sin problema", {
-            position: SnotifyPosition.rightTop,
-          });
-        }
+  buscar(): void {
+    const { desde, hasta } = this.filtros.value;
+    if (desde && hasta && desde > hasta) {
+      this._snotify.warning("La fecha Desde no puede ser mayor que Hasta", {
+        position: SnotifyPosition.rightTop,
       });
+      return;
+    }
+    this.page = 1;
+    this.consultar();
+  }
+
+  limpiar(): void {
+    this.filtros.reset({ ruta: "", notaCredito: "", referencia: "", desde: null, hasta: null });
+    this.elegirCliente(null);
+    this.buscar();
+  }
+
+  onPagina(e: PageEvent): void {
+    this.page = e.pageIndex + 1;
+    this.limit = e.pageSize;
+    this.consultar();
+  }
+
+  consultar(): void {
+    this._consulta?.unsubscribe();
+    this.cargando = true;
+    this._consulta = this._api.listar(this._filtro(), this.page, this.limit).subscribe((r) => {
+      this.cargando = false;
+      if (!r.success) {
+        this.notas = [];
+        this.totalRegistros = 0;
+        this._snotify.error(r.errors?.join(", ") || "Error al consultar", {
+          position: SnotifyPosition.rightTop,
+        });
+        return;
+      }
+      this.notas = r.result || [];
+      this.totalRegistros = r.pagination?.total ?? this.notas.length;
+    });
+  }
+
+  verDetalle(n: INotaCredito): void {
+    this._dialog.open(DetalleNotaCreditoComponent, {
+      width: "1000px",
+      maxWidth: "96vw",
+      data: n,
+      autoFocus: false,
+    });
+  }
+
+  nombreRuta(n: INotaCredito): string {
+    return (
+      n.RUTA_DESCRIPCION ||
+      this.rutas.find((r) => r.RUTA === String(n.COD_ZON).trim())?.DESCRIPCION ||
+      ""
+    );
+  }
+
+  private _filtro(): IFiltroNotaCredito {
+    const v = this.filtros.value;
+    return {
+      ruta: v.ruta || "",
+      cliente: this.cliente,
+      notaCredito: v.notaCredito || "",
+      referencia: v.referencia || "",
+      desde: this._ymd(v.desde),
+      hasta: this._ymd(v.hasta),
+    };
+  }
+
+  private _ymd(d: Date | null | undefined): string {
+    if (!d) return "";
+    const p = (x: number) => String(x).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 }

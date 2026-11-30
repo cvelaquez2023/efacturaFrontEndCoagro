@@ -136,7 +136,16 @@
         <div>
           <div class="fw-semibold">{{ b.DESCRIPCION }}</div>
           <div class="small text-muted">
-            Comprando {{ b.CANTIDAD_MIN || 1 }}, se regalan {{ b.CANTIDAD }} × {{ b.ARTICULO_DESCRIPCION || b.ARTICULO }}
+            Por cada {{ b.POR_CADA || 1 }} se regala
+            <ng-container *ngFor="let a of b.ARTICULOS; let ultimo = last">
+              {{ a.CANTIDAD_POR_VEZ }} × {{ a.ARTICULO_DESCRIPCION || a.ARTICULO }}{{ ultimo ? "" : " + " }}
+            </ng-container>
+          </div>
+          <div class="small" *ngIf="b.VECES > 1 || b.ARTICULOS.length > 1">
+            Con esta cantidad se lleva:
+            <ng-container *ngFor="let a of b.ARTICULOS; let ultimo = last">
+              <strong>{{ a.CANTIDAD }}</strong> × {{ a.ARTICULO_DESCRIPCION || a.ARTICULO }}{{ ultimo ? "" : ", " }}
+            </ng-container>
           </div>
         </div>
       </div>

@@ -125,6 +125,18 @@ $enable-reduced-motion: false;
 	width: 100%;
 }
 
+// Fechas nativas (type="date"/"time"/"datetime-local") dentro de mat-form-field: Angular Material les
+// agrega un ::after con un espacio (arreglo para iOS) que en Chrome ocupa una segunda línea; con el
+// alto fijo del input el texto subía y la fecha se veía cortada a la mitad. Sin ese ::after la fecha
+// cabe completa en el mismo alto que el resto de campos.
+.fr-page input.mat-input-element[type="date"],
+.fr-page input.mat-input-element[type="time"],
+.fr-page input.mat-input-element[type="datetime-local"] {
+	&::after {
+		content: none;
+	}
+}
+
 // Barra de acciones (botones) que baja de línea en pantallas chicas
 .fr-page .fr-actions {
 	display: flex;

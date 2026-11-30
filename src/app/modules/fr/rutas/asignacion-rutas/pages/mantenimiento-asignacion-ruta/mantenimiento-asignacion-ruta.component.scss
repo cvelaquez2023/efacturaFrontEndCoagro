@@ -260,3 +260,90 @@
 	font-style: italic;
 	font-size: 0.85rem;
 }
+
+/* Buscador de clientes ya asignados (en qué día quedó cada uno) */
+.mar-buscar-asignado {
+	margin-bottom: 8px;
+}
+
+.mar-buscar-asignado-campo {
+	width: 100%;
+
+	::ng-deep .mat-form-field-wrapper {
+		padding-bottom: 0;
+	}
+}
+
+.mar-asignado-resultados {
+	margin-top: 6px;
+	max-height: 200px;
+	overflow-y: auto;
+	border: 1px solid rgba(0, 0, 0, 0.12);
+	border-radius: 4px;
+	background: #fff;
+}
+
+.mar-asignado-resumen {
+	padding: 6px 10px;
+	font-size: 12px;
+	color: #5f6368;
+	border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.mar-asignado-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 6px 10px;
+	border: 0;
+	border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+	font: inherit;
+
+	&:hover {
+		background: #fff4f2;
+	}
+
+	mat-icon {
+		color: rgba(0, 0, 0, 0.4);
+	}
+}
+
+.mar-asignado-dia {
+	flex: 0 0 82px;
+	padding: 2px 8px;
+	border-radius: 10px;
+	background: #c62828;
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+	text-align: center;
+}
+
+.mar-asignado-texto {
+	flex: 1 1 auto;
+	min-width: 0;
+
+	small {
+		display: block;
+		color: #5f6368;
+	}
+}
+
+.mar-asignado-no {
+	padding: 6px 10px;
+	font-size: 13px;
+	color: #5f6368;
+}
+
+.mar-dia-cliente--coincide {
+	background: #fff8e1;
+}
+
+.mar-dia-cliente--enfocado {
+	background: #ffe0b2;
+	box-shadow: inset 3px 0 0 #c62828;
+}
