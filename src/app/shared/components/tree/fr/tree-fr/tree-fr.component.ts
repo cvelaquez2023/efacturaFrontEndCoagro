@@ -148,6 +148,10 @@ const TREE_DATA: FrNode[] = [
         constante: "_articulos",
       },
       {
+        name: "Ficha Técnica",
+        constante: "_fichaTecnica",
+      },
+      {
         name: "Grupos de Artículos",
         constante: "_gruposArticulos",
       },
@@ -334,6 +338,9 @@ export class TreeFrComponent implements OnInit {
         break;
       case "_articulos":
         void this._router.navigateByUrl(PATHS_FR_PAGES.articulos.withSlash);
+        break;
+      case "_fichaTecnica":
+        void this._router.navigateByUrl(PATHS_FR_PAGES.fichaTecnica.withSlash);
         break;
       case "_gruposArticulos":
         void this._router.navigateByUrl(

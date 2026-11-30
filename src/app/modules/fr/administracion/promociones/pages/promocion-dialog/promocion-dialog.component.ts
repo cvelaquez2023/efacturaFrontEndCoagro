@@ -5,6 +5,7 @@ import {
   FormBuilder,
   FormGroup,
   ValidationErrors,
+  ValidatorFn,
   Validators,
 } from "@angular/forms";
 import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
@@ -71,7 +72,8 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
   clientes: ICodigoNombre[] = [];
   /** Texto inicial de cada buscador de artículo de la tabla de productos (al editar). */
   textosProducto: string[] = [];
-  textoBonificado = "";
+  /** Texto inicial de cada buscador de artículo regalado (al editar). */
+  textosBonificado: string[] = [];
   guardando = false;
   private _subs: Subscription[] = [];
 
@@ -81,6 +83,10 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
 
   get productos(): FormArray {
     return this.form.get("productos") as FormArray;
+  }
+
+  get bonificados(): FormArray {
+    return this.form.get("bonificados") as FormArray;
   }
 
   get tipo(): TipoPromocion {
@@ -104,24 +110,24 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
         destino: [p?.DESTINO ?? ("T" as DestinoPromocion), Validators.required],
         rutas: [p?.destinos.filter((d) => d.TIPO === "R").map((d) => d.VALOR) ?? []],
         tiposCliente: [p?.destinos.filter((d) => d.TIPO === "K").map((d) => d.VALOR) ?? []],
-        articuloBonificado: [p?.ARTICULO_BONIFICADO ?? ""],
-        articuloBonificadoDescripcion: [p?.ARTICULO_BONIFICADO_DESCRIPCION ?? ""],
-        cantidadBonificada: [p?.CANTIDAD_BONIFICADA ?? 1, [Validators.min(1)]],
         activa: [p ? p.ACTIVA === "S" : true],
         productos: this._fb.array([]),
+        bonificados: this._fb.array([]),
       },
       { validators: fechasEnOrden }
     );
     this.clientes = (p?.destinos ?? [])
       .filter((d) => d.TIPO === "C")
       .map((d) => ({ codigo: d.VALOR, nombre: d.DESCRIPCION || d.VALOR }));
-    this.textoBonificado = p?.ARTICULO_BONIFICADO
-      ? `${p.ARTICULO_BONIFICADO} - ${p.ARTICULO_BONIFICADO_DESCRIPCION ?? ""}`
-      : "";
+    (p?.bonificados ?? []).forEach((b) => this.agregarBonificado(b.ARTICULO, b.ARTICULO_DESCRIPCION, b.CANTIDAD));
+    if (!this.bonificados.length) this.agregarBonificado();
     (p?.productos ?? []).forEach((x) =>
       this.agregarProducto(x.ALCANCE, x.VALOR, x.VALOR_DESCRIPCION, x.CANTIDAD_MIN, x.DESCUENTO, x.PRECIO_ESPECIAL)
     );
     if (!this.productos.length) this.agregarProducto();
+
+    this._ajustarValidadores();
+    this._subs.push(this.form.get("tipo")!.valueChanges.subscribe(() => this._ajustarValidadores()));
 
     this._catalogos.getLineas().subscribe((l) => (this.lineas = l));
     this._catalogos.getRutas().subscribe((r) => (this.rutas = r));
@@ -144,9 +150,9 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
       alcance: [alcance, Validators.required],
       valor: [valor, Validators.required],
       valorDescripcion: [valorDescripcion],
-      cantidadMin: [cantidadMin, [Validators.min(1)]],
-      descuento: [descuento, [Validators.min(0.01), Validators.max(100)]],
-      precioEspecial: [precioEspecial, [Validators.min(0.0001)]],
+      cantidadMin: [cantidadMin],
+      descuento: [descuento],
+      precioEspecial: [precioEspecial],
     });
     this._subs.push(
       fila.get("alcance")!.valueChanges.subscribe(() => {
@@ -157,6 +163,27 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
     );
     this.productos.push(fila);
     this.textosProducto.push(alcance === "A" && valor ? `${valor} - ${valorDescripcion}` : "");
+    if (this.form) this._ajustarValidadores();
+  }
+
+  /**
+   * Validadores de cada producto según el tipo de promoción. Se fijan aquí y no con `required` en el
+   * template: al ocultar un campo con *ngIf (p. ej. Descuento % al pasar a Bonificación) Angular deja
+   * su validador puesto y el formulario quedaba inválido sin ningún campo rojo visible, así que
+   * "Guardar" no hacía nada.
+   */
+  private _ajustarValidadores(): void {
+    const tipo = this.tipo;
+    this.productos.controls.forEach((fila) => {
+      const poner = (campo: string, validadores: ValidatorFn[]) => {
+        const c = fila.get(campo)!;
+        c.setValidators(validadores);
+        c.updateValueAndValidity({ emitEvent: false });
+      };
+      poner("cantidadMin", tipo === "B" ? [Validators.required, Validators.min(1)] : [Validators.min(1)]);
+      poner("descuento", tipo === "D" ? [Validators.required, Validators.min(0.01), Validators.max(100)] : []);
+      poner("precioEspecial", tipo === "P" ? [Validators.required, Validators.min(0.0001)] : []);
+    });
   }
 
   quitarProducto(i: number): void {
@@ -172,11 +199,28 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
     this.filaProducto(i).patchValue({ valor: item?.codigo ?? "", valorDescripcion: item?.nombre ?? "" });
   }
 
-  elegirBonificado(item: IArticuloBusqueda | ICodigoNombre | null): void {
-    this.form.patchValue({
-      articuloBonificado: item?.codigo ?? "",
-      articuloBonificadoDescripcion: item?.nombre ?? "",
-    });
+  agregarBonificado(articulo = "", descripcion = "", cantidad: number | null = 1): void {
+    this.bonificados.push(
+      this._fb.group({
+        articulo: [articulo],
+        descripcion: [descripcion],
+        cantidad: [cantidad, [Validators.min(1)]],
+      })
+    );
+    this.textosBonificado.push(articulo ? `${articulo} - ${descripcion}` : "");
+  }
+
+  quitarBonificado(i: number): void {
+    this.bonificados.removeAt(i);
+    this.textosBonificado.splice(i, 1);
+  }
+
+  filaBonificado(i: number): FormGroup {
+    return this.bonificados.at(i) as FormGroup;
+  }
+
+  elegirBonificado(i: number, item: IArticuloBusqueda | ICodigoNombre | null): void {
+    this.filaBonificado(i).patchValue({ articulo: item?.codigo ?? "", descripcion: item?.nombre ?? "" });
   }
 
   agregarCliente(item: IArticuloBusqueda | ICodigoNombre | null): void {
@@ -225,9 +269,16 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
       fechaInicio: f.fechaInicio,
       fechaFin: f.fechaFin,
       destino,
-      articuloBonificado: tipo === "B" ? f.articuloBonificado || null : null,
-      cantidadBonificada: tipo === "B" ? num(f.cantidadBonificada) : null,
-      articuloBonificadoDescripcion: tipo === "B" ? f.articuloBonificadoDescripcion : undefined,
+      bonificados:
+        tipo === "B"
+          ? (f.bonificados as { articulo: string; descripcion: string; cantidad: unknown }[])
+              .filter((b) => String(b.articulo ?? "").trim())
+              .map((b) => ({
+                articulo: String(b.articulo).trim(),
+                cantidad: num(b.cantidad),
+                descripcion: b.descripcion,
+              }))
+          : [],
       activa: f.activa ? "S" : "N",
       productos: (f.productos as {
         alcance: Alcance;
@@ -246,6 +297,21 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
       })),
       destinos,
     };
+    if (tipo === "B") {
+      // Mismas reglas que el backend, antes de enviar (así el mensaje es claro).
+      const faltan: string[] = [];
+      if (body.productos.some((x) => !(x.cantidadMin != null && x.cantidadMin > 0)))
+        faltan.push('Indique en cada producto "Por cada" cuántas unidades hay que comprar');
+      if (!body.bonificados.length) faltan.push("Agregue al menos un producto que se regala");
+      const codigos = body.bonificados.map((b) => b.articulo.toUpperCase());
+      if (new Set(codigos).size !== codigos.length) faltan.push("Hay un producto regalado repetido");
+      if (body.bonificados.some((b) => !(b.cantidad != null && Number.isInteger(b.cantidad) && b.cantidad > 0)))
+        faltan.push("La cantidad gratis debe ser un entero mayor a cero");
+      if (faltan.length) {
+        this._aviso(faltan.join(". "));
+        return;
+      }
+    }
     const llamada = this.editando
       ? this._api.updatePromocion(this.data.promocion!.ID, body)
       : this._api.createPromocion(body);

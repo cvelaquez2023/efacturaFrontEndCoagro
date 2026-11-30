@@ -1,0 +1,71 @@
+<div class="fr-page fr-dialog">
+  <h2 mat-dialog-title>
+    <mat-icon class="icono-titulo">upload_file</mat-icon>
+    {{ data?.articulo ? "Reemplazar ficha técnica" : "Subir ficha técnica" }}
+  </h2>
+
+  <mat-dialog-content>
+    <p class="ayuda">
+      Un PDF por artículo. El vendedor lo verá en la handheld al consultar el producto.
+    </p>
+
+    <div *ngIf="data?.articulo; else elegir" class="articulo-fijo">
+      <mat-icon>inventory_2</mat-icon>
+      <div>
+        <strong>{{ data.articulo!.codigo }}</strong>
+        <span>{{ data.articulo!.nombre }}</span>
+      </div>
+    </div>
+    <ng-template #elegir>
+      <app-buscador-erp
+        tipo="articulo"
+        etiqueta="Artículo"
+        placeholder="Código o nombre del artículo"
+        [texto]="textoArticulo"
+        [requerido]="true"
+        (seleccion)="elegirArticulo($event)"
+      ></app-buscador-erp>
+    </ng-template>
+
+    <div class="aviso" *ngIf="reemplaza && !data?.articulo">
+      <mat-icon>info</mat-icon>
+      Este artículo ya tiene ficha técnica: al subir el PDF se reemplaza la anterior.
+    </div>
+
+    <div
+      class="zona"
+      [class.encima]="arrastrando"
+      [class.con-archivo]="archivo"
+      (dragover)="alArrastrar($event, true)"
+      (dragleave)="alArrastrar($event, false)"
+      (drop)="alSoltar($event)"
+      (click)="!archivo && selector.click()"
+    >
+      <input #selector type="file" accept="application/pdf,.pdf" hidden (change)="alElegirArchivo($event)" />
+      <ng-container *ngIf="!archivo; else elegido">
+        <mat-icon class="icono-zona">picture_as_pdf</mat-icon>
+        <div class="texto-zona">Arrastre el PDF aquí o <a>haga clic para elegirlo</a></div>
+        <div class="limite">Solo PDF · máximo {{ maxMb }} MB</div>
+      </ng-container>
+      <ng-template #elegido>
+        <mat-icon class="icono-zona ok">picture_as_pdf</mat-icon>
+        <div class="archivo">
+          <strong>{{ archivo!.name }}</strong>
+          <span>{{ tamano(archivo!.size) }}</span>
+        </div>
+        <button mat-icon-button type="button" (click)="$event.stopPropagation(); quitarArchivo()" matTooltip="Quitar archivo">
+          <mat-icon>close</mat-icon>
+        </button>
+      </ng-template>
+    </div>
+    <div class="error" *ngIf="errorArchivo">{{ errorArchivo }}</div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-stroked-button type="button" (click)="cerrar()">Cancelar</button>
+    <button mat-raised-button color="warn" type="button" [disabled]="!articulo || !archivo || subiendo" (click)="subir()">
+      <mat-icon>cloud_upload</mat-icon>
+      {{ subiendo ? "Subiendo…" : reemplaza || data?.articulo ? "Reemplazar" : "Subir" }}
+    </button>
+  </mat-dialog-actions>
+</div>

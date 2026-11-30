@@ -207,6 +207,60 @@
         </button>
       </div>
 
+      <div class="mar-buscar-asignado">
+        <mat-form-field appearance="outline" class="mar-buscar-asignado-campo">
+          <mat-label>Buscar cliente ya asignado</mat-label>
+          <mat-icon matPrefix>person_search</mat-icon>
+          <input
+            matInput
+            [(ngModel)]="busquedaAsignado"
+            (ngModelChange)="asignadoEnfocado = ''"
+            placeholder="Código o nombre"
+            autocomplete="off"
+            [disabled]="!modelo.ruta"
+          />
+          <button
+            mat-icon-button
+            matSuffix
+            *ngIf="busquedaAsignado"
+            (click)="limpiarBusquedaAsignado()"
+            matTooltip="Limpiar búsqueda"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </mat-form-field>
+
+        <div class="mar-asignado-resultados" *ngIf="busquedaAsignado.trim()">
+          <div class="mar-asignado-resumen">
+            {{ asignadosEncontrados.length }} asignación(es) encontrada(s)
+          </div>
+          <button
+            type="button"
+            class="mar-asignado-item"
+            *ngFor="let r of asignadosEncontrados; trackBy: trackAsignado"
+            (click)="irAAsignado(r)"
+            matTooltip="Ver en el calendario"
+          >
+            <span class="mar-asignado-dia">{{ r.dia }}</span>
+            <span class="mar-asignado-texto">
+              <strong>{{ r.asignacion.CLIENTE }}</strong> — {{ r.nombre || "(sin nombre)" }}
+              <small>Orden de entrega {{ r.asignacion.ORDEN }}</small>
+            </span>
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+          <div class="mar-asignado-no" *ngFor="let c of noAsignadosEncontrados; trackBy: trackCliente">
+            <mat-icon inline>info</mat-icon>
+            <strong>{{ c.CODIGO }}</strong> — {{ c.NOMBRE }}: no está asignado a ningún día de esta ruta
+          </div>
+          <div
+            class="mar-asignado-no"
+            *ngIf="!asignadosEncontrados.length && !noAsignadosEncontrados.length"
+          >
+            Ningún cliente coincide con "{{ busquedaAsignado.trim() }}".
+          </div>
+        </div>
+      </div>
+
       <div *ngIf="cargandoAsignaciones" class="mar-cargando">
         <mat-progress-spinner
           diameter="32"
@@ -226,6 +280,9 @@
           </div>
           <div
             class="mar-dia-cliente"
+            [id]="'mar-asig-' + asignado.DIA + '-' + asignado.CLIENTE"
+            [class.mar-dia-cliente--coincide]="coincideBusqueda(asignado)"
+            [class.mar-dia-cliente--enfocado]="asignadoEnfocado === asignado.DIA + '|' + asignado.CLIENTE"
             *ngFor="
               let asignado of clientesDelDia(dia);
               let i = index;

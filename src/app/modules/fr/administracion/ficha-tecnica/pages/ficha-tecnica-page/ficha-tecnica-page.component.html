@@ -1,0 +1,90 @@
+<div class="fr-page ficha">
+  <h2 class="fr-title">Ficha Técnica</h2>
+  <p class="intro">
+    Ficha técnica en PDF de cada artículo. La handheld la descarga y el vendedor la puede mostrar al cliente desde el
+    producto. Subir otra vez la ficha de un artículo reemplaza la anterior.
+  </p>
+
+  <div class="fr-card filtros">
+    <div class="row g-2 align-items-center">
+      <div class="col-12 col-md-6">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Buscar</mat-label>
+          <mat-icon matPrefix>search</mat-icon>
+          <input matInput (keyup)="onBuscar($event)" placeholder="Código o descripción del artículo" autocomplete="off" />
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-6 acciones">
+        <span class="contador">{{ total }} artículo(s) con ficha</span>
+        <button mat-raised-button color="warn" type="button" (click)="subir()">
+          <mat-icon>upload_file</mat-icon> Subir ficha técnica
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="fr-table-wrap">
+    <table mat-table [dataSource]="fichas" class="tabla">
+      <ng-container matColumnDef="articulo">
+        <th mat-header-cell *matHeaderCellDef>Código</th>
+        <td mat-cell *matCellDef="let f" class="codigo">{{ f.ARTICULO }}</td>
+      </ng-container>
+      <ng-container matColumnDef="descripcion">
+        <th mat-header-cell *matHeaderCellDef>Artículo</th>
+        <td mat-cell *matCellDef="let f">
+          <span *ngIf="f.DESCRIPCION; else huerfana">{{ f.DESCRIPCION }}</span>
+          <ng-template #huerfana>
+            <span class="huerfana" matTooltip="La ficha existe pero el artículo ya no está en el ERP">
+              <mat-icon inline>warning</mat-icon> No existe en el ERP
+            </span>
+          </ng-template>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="tamano">
+        <th mat-header-cell *matHeaderCellDef class="fr-num">Tamaño</th>
+        <td mat-cell *matCellDef="let f" class="fr-num">{{ tamano(f.TAMANO) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="fecha">
+        <th mat-header-cell *matHeaderCellDef>Actualizada</th>
+        <td mat-cell *matCellDef="let f">{{ f.FECHA | date: "dd/MM/yyyy HH:mm" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="acciones">
+        <th mat-header-cell *matHeaderCellDef class="col-acciones">Acciones</th>
+        <td mat-cell *matCellDef="let f" class="col-acciones">
+          <button mat-icon-button type="button" matTooltip="Ver PDF" [disabled]="ocupado === f.ARTICULO" (click)="abrir(f)">
+            <mat-icon>visibility</mat-icon>
+          </button>
+          <button mat-icon-button type="button" matTooltip="Descargar" [disabled]="ocupado === f.ARTICULO" (click)="abrir(f, true)">
+            <mat-icon>download</mat-icon>
+          </button>
+          <button mat-icon-button type="button" matTooltip="Reemplazar PDF" (click)="subir(f)">
+            <mat-icon>autorenew</mat-icon>
+          </button>
+          <button mat-icon-button type="button" color="warn" matTooltip="Eliminar ficha" (click)="eliminar(f)">
+            <mat-icon>delete</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+      <tr class="mat-row" *matNoDataRow>
+        <td class="mat-cell vacio" [attr.colspan]="columnas.length">
+          <ng-container *ngIf="cargando">Consultando…</ng-container>
+          <ng-container *ngIf="!cargando && q">Ningún artículo con ficha coincide con "{{ q }}".</ng-container>
+          <ng-container *ngIf="!cargando && !q">
+            Todavía no hay fichas técnicas. Use <strong>Subir ficha técnica</strong> para agregar la primera.
+          </ng-container>
+        </td>
+      </tr>
+    </table>
+    <mat-paginator
+      [length]="total"
+      [pageIndex]="page - 1"
+      [pageSize]="limit"
+      [pageSizeOptions]="[20, 50, 100]"
+      showFirstLastButtons
+      (page)="onPagina($event)"
+    ></mat-paginator>
+  </div>
+</div>

@@ -35,6 +35,7 @@ const asignacionSugeridosVentaPage = "asignacion-sugeridos-venta";
 const bodegasPage = "bodegas";
 const agentesPage = "agentes";
 const bonificacionesDescuentosPage = "bonificaciones-descuentos";
+const fichaTecnicaPage = "ficha-tecnica";
 const monitoreoDocumentosPage = "monitoreo-documentos";
 const parametrosModuloPage = "parametros-modulo";
 const dashboardGeneralPage = "dashboard-general";
@@ -188,6 +189,10 @@ export const PATHS_FR_PAGES = {
   bonificacionesDescuentos: {
     withSlash: `/${ModuloFRPage}/${bonificacionesDescuentosPage}`,
     onLyPath: bonificacionesDescuentosPage,
+  },
+  fichaTecnica: {
+    withSlash: `/${ModuloFRPage}/${fichaTecnicaPage}`,
+    onLyPath: fichaTecnicaPage,
   },
   monitoreoDocumentos: {
     withSlash: `/${ModuloFRPage}/${monitoreoDocumentosPage}`,

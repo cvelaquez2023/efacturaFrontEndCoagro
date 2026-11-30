@@ -79,6 +79,14 @@ export interface IPromocionDestino {
   DESCRIPCION?: string;
 }
 
+/** Artículo que regala una promoción de bonificación (FR_PROMOCION_BONIFICADO). */
+export interface IPromocionBonificado {
+  ARTICULO: string;
+  ARTICULO_DESCRIPCION: string;
+  /** Cantidad que se regala por cada CANTIDAD_MIN unidades compradas de un producto. */
+  CANTIDAD: number;
+}
+
 export interface IPromocion {
   ID: number;
   TITULO: string;
@@ -87,9 +95,8 @@ export interface IPromocion {
   FECHA_INICIO: string;
   FECHA_FIN: string;
   DESTINO: DestinoPromocion;
-  ARTICULO_BONIFICADO: string | null;
-  ARTICULO_BONIFICADO_DESCRIPCION: string | null;
-  CANTIDAD_BONIFICADA: number | null;
+  /** Solo tipo B: uno o varios artículos regalados ("me llevo X y me dan Y y Z"). */
+  bonificados: IPromocionBonificado[];
   ACTIVA: SiNo;
   ESTADO: EstadoRegla;
   productos: IPromocionProducto[];
@@ -113,13 +120,11 @@ export interface IPromocionBody {
   fechaInicio: string;
   fechaFin: string;
   destino: DestinoPromocion;
-  articuloBonificado: string | null;
-  cantidadBonificada: number | null;
+  /** Solo tipo B: por cada cantidadMin de un producto se regala `cantidad` de cada artículo. */
+  bonificados: { articulo: string; cantidad: number | null; descripcion?: string }[];
   activa: SiNo;
   productos: IPromocionProductoBody[];
   destinos: { tipo: TipoDestino; valor: string; descripcion?: string }[];
-  /** Solo frontend (modo prueba). */
-  articuloBonificadoDescripcion?: string;
 }
 
 export interface IFiltroPromocion {
@@ -140,13 +145,22 @@ export interface IReglaCandidata {
   PRECIO_RESULTANTE: number;
 }
 
+/** Bonificación que aplica en la consulta de precio: proporcional a la cantidad comprada. */
 export interface IBonificacion {
   PROMOCION_ID: number;
   DESCRIPCION: string;
-  CANTIDAD_MIN: number | null;
-  ARTICULO: string | null;
-  ARTICULO_DESCRIPCION: string | null;
-  CANTIDAD: number | null;
+  /** "Por cada" N unidades del producto. */
+  POR_CADA: number | null;
+  /** floor(cantidad / POR_CADA): cuántas veces aplica con la cantidad consultada. */
+  VECES: number;
+  ARTICULOS: {
+    ARTICULO: string;
+    ARTICULO_DESCRIPCION: string | null;
+    /** Lo que se regala por cada vez. */
+    CANTIDAD_POR_VEZ: number | null;
+    /** CANTIDAD_POR_VEZ × VECES. */
+    CANTIDAD: number | null;
+  }[];
 }
 
 export interface IPrecioVigente {
@@ -415,9 +429,20 @@ export const validarPromocion = (body: IPromocionBody): string[] => {
       errores.push(`${n}: indique cuántas unidades hay que comprar`);
   });
   if (body.tipo === "B") {
-    if (!body.articuloBonificado) errores.push("Seleccione el artículo bonificado");
-    if (!(body.cantidadBonificada != null && body.cantidadBonificada > 0))
-      errores.push("La cantidad bonificada debe ser mayor a cero");
+    if (!body.bonificados.length) errores.push("Agregue al menos un producto que se regala");
+    const vistos = new Set<string>();
+    body.bonificados.forEach((b, i) => {
+      const n = `Regalo ${i + 1}`;
+      if (!b.articulo?.trim()) {
+        errores.push(`${n}: seleccione el artículo`);
+        return;
+      }
+      const clave = b.articulo.trim().toUpperCase();
+      if (vistos.has(clave)) errores.push(`${n}: el artículo ${b.articulo} está repetido`);
+      vistos.add(clave);
+      if (!(b.cantidad != null && Number.isInteger(b.cantidad) && b.cantidad > 0))
+        errores.push(`${n}: la cantidad gratis debe ser un entero mayor a cero`);
+    });
   }
   if (body.destino !== "T" && !body.destinos.length)
     errores.push("Seleccione al menos un destino (ruta, tipo de cliente o cliente)");
@@ -484,13 +509,22 @@ export const calcularPrecioVigente = (entrada: {
       const productos = p.productos.filter((x) => coincideAlcance(x.ALCANCE, x.VALOR, articulo));
       if (!productos.length) return;
       if (p.TIPO === "B") {
+        // Igual que el backend (utils/precioFr.js): proporcional, veces = floor(cantidad / porCada).
+        // Sin cantidad consultada se muestra lo que se regala por una vez.
+        const porCada = productos[0].CANTIDAD_MIN;
+        const veces = porCada ? (cantidad == null ? 1 : Math.floor(cantidad / porCada)) : 0;
+        if (veces < 1) return;
         bonificaciones.push({
           PROMOCION_ID: p.ID,
           DESCRIPCION: p.TITULO,
-          CANTIDAD_MIN: productos[0].CANTIDAD_MIN,
-          ARTICULO: p.ARTICULO_BONIFICADO,
-          ARTICULO_DESCRIPCION: p.ARTICULO_BONIFICADO_DESCRIPCION,
-          CANTIDAD: p.CANTIDAD_BONIFICADA,
+          POR_CADA: porCada,
+          VECES: veces,
+          ARTICULOS: p.bonificados.map((b) => ({
+            ARTICULO: b.ARTICULO,
+            ARTICULO_DESCRIPCION: b.ARTICULO_DESCRIPCION,
+            CANTIDAD_POR_VEZ: b.CANTIDAD,
+            CANTIDAD: b.CANTIDAD * veces,
+          })),
         });
         return;
       }

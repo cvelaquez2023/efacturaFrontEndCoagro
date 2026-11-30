@@ -1,0 +1,128 @@
+<div class="fr-page fr-dialog detalle-nc">
+  <h2 mat-dialog-title>
+    <mat-icon class="icono-titulo">assignment_return</mat-icon>
+    Nota de crédito {{ encabezado.NUM_DEV }}
+    <span class="estado" [class.anulada]="encabezado.EST_DEV !== 'A'">
+      {{ estados[encabezado.EST_DEV] || encabezado.EST_DEV }}
+    </span>
+  </h2>
+
+  <mat-dialog-content>
+    <div class="row g-3 datos">
+      <div class="col-12 col-md-6">
+        <div class="etiqueta">Cliente</div>
+        <div class="valor">{{ encabezado.CLIENTE_NOMBRE || "(no existe en el ERP)" }}</div>
+        <div class="secundario">{{ encabezado.COD_CLT }}</div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="etiqueta">Ruta</div>
+        <div class="valor">{{ encabezado.COD_ZON }}</div>
+        <div class="secundario">{{ encabezado.RUTA_DESCRIPCION }}</div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="etiqueta">Fecha</div>
+        <div class="valor">{{ fecha(encabezado.FEC_DEV) | date: "dd/MM/yyyy HH:mm" }}</div>
+        <div class="secundario" *ngIf="encabezado.HOR_INI || encabezado.HOR_FIN">
+          Elaborada {{ fecha(encabezado.HOR_INI) | date: "HH:mm" }} – {{ fecha(encabezado.HOR_FIN) | date: "HH:mm" }}
+        </div>
+      </div>
+
+      <div class="col-12 col-md-6">
+        <div class="etiqueta">Documento que se modifica (CCF)</div>
+        <div class="valor mono">{{ encabezado.NUM_REF || "-" }}</div>
+        <div class="secundario mono" *ngIf="encabezado.NCFMODIFICADO && encabezado.NCFMODIFICADO !== encabezado.NUM_REF">
+          {{ encabezado.NCFMODIFICADO }}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="etiqueta">Motivo</div>
+        <div class="valor">{{ encabezado.MOTIVO || encabezado.COD_MODIFICACION || "-" }}</div>
+        <div class="secundario" *ngIf="encabezado.RAZON_MODIF && encabezado.RAZON_MODIF !== encabezado.MOTIVO">
+          {{ encabezado.RAZON_MODIF }}
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="etiqueta">Bodega</div>
+        <div class="valor">{{ encabezado.COD_BOD || "-" }}</div>
+        <div class="secundario">{{ encabezado.TIPO }}<ng-container *ngIf="encabezado.SUBTIPO != null"> · subtipo {{ encabezado.SUBTIPO }}</ng-container></div>
+      </div>
+
+      <div class="col-12" *ngIf="encabezado.OBS_DEV">
+        <div class="etiqueta">Observaciones</div>
+        <div class="valor">{{ encabezado.OBS_DEV }}</div>
+      </div>
+    </div>
+
+    <h3 class="fr-subtitle">Líneas</h3>
+    <div class="aviso error" *ngIf="error"><mat-icon inline>error</mat-icon> {{ error }}</div>
+    <div class="fr-table-wrap">
+      <table mat-table [dataSource]="lineas" class="tabla">
+        <ng-container matColumnDef="articulo">
+          <th mat-header-cell *matHeaderCellDef>Artículo</th>
+          <td mat-cell *matCellDef="let l">
+            <ng-container *ngIf="!soloMonto(l) || l.DES_ART; else monto">
+              {{ l.DES_ART || "(no existe en el ERP)" }}
+              <div class="secundario">{{ l.COD_ART }}<span *ngIf="l.ART_BON === '1'" class="bonif">Bonificación</span></div>
+            </ng-container>
+            <ng-template #monto>
+              Ajuste de monto
+              <div class="secundario" *ngIf="l.OBS_DEV">{{ l.OBS_DEV }}</div>
+            </ng-template>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="tipo">
+          <th mat-header-cell *matHeaderCellDef>Tipo</th>
+          <td mat-cell *matCellDef="let l">
+            <span class="tipo" [ngClass]="'tipo-' + l.IND_DEV">{{ l.IND_DEV_DESCRIPCION || l.IND_DEV }}</span>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="cantidad">
+          <th mat-header-cell *matHeaderCellDef class="fr-num">Cantidad</th>
+          <td mat-cell *matCellDef="let l" class="fr-num">{{ l.CNT_MAX | number: "1.0-2" }}</td>
+        </ng-container>
+        <ng-container matColumnDef="precio">
+          <th mat-header-cell *matHeaderCellDef class="fr-num">Precio</th>
+          <td mat-cell *matCellDef="let l" class="fr-num">{{ l.MON_PRC_MX | currency: "USD":"symbol":"1.2-4" }}</td>
+        </ng-container>
+        <ng-container matColumnDef="descuento">
+          <th mat-header-cell *matHeaderCellDef class="fr-num">Descuento</th>
+          <td mat-cell *matCellDef="let l" class="fr-num">
+            <ng-container *ngIf="l.MON_DSC; else sinDesc">
+              {{ l.MON_DSC | currency: "USD" }}
+              <div class="secundario">{{ l.POR_DSC_AP | number: "1.0-2" }}%</div>
+            </ng-container>
+            <ng-template #sinDesc>-</ng-template>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="total">
+          <th mat-header-cell *matHeaderCellDef class="fr-num">Total</th>
+          <td mat-cell *matCellDef="let l" class="fr-num"><strong>{{ neto(l) | currency: "USD" }}</strong></td>
+        </ng-container>
+        <ng-container matColumnDef="lote">
+          <th mat-header-cell *matHeaderCellDef>Lote</th>
+          <td mat-cell *matCellDef="let l">{{ l.LOTE || "-" }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+        <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+        <tr class="mat-row" *matNoDataRow>
+          <td class="mat-cell fr-empty" [attr.colspan]="columnas.length">
+            {{ cargando ? "Consultando..." : "La nota de crédito no tiene líneas." }}
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="totales">
+      <div *ngIf="encabezado.MON_DSC"><span>Suma de líneas</span><span>{{ bruto | currency: "USD" }}</span></div>
+      <div *ngIf="encabezado.MON_DSC"><span>Descuento</span><span>-{{ encabezado.MON_DSC | currency: "USD" }}</span></div>
+      <div><span>Subtotal</span><span>{{ encabezado.MON_SIV | currency: "USD" }}</span></div>
+      <div><span>IVA</span><span>{{ encabezado.MON_IMP_VT | currency: "USD" }}</span></div>
+      <div class="gran-total"><span>Total</span><span>{{ total | currency: "USD" }}</span></div>
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-raised-button color="warn" mat-dialog-close type="button">Cerrar</button>
+  </mat-dialog-actions>
+</div>

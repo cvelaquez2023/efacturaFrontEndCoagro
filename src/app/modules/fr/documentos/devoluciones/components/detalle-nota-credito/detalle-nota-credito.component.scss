@@ -1,0 +1,108 @@
+.detalle-nc {
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .icono-titulo {
+    color: #1b2a5c;
+  }
+
+  .estado {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: normal;
+    background: #e6f4ea;
+    color: #1e7e34;
+
+    &.anulada {
+      background: #fdecea;
+      color: #c62828;
+    }
+  }
+
+  .datos {
+    margin-bottom: 8px;
+
+    .etiqueta {
+      color: #5f6368;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .valor {
+      font-weight: 600;
+      color: #1b2a5c;
+    }
+  }
+
+  .secundario {
+    color: #5f6368;
+    font-size: 12px;
+  }
+
+  .mono {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+  }
+
+  .tabla {
+    width: 100%;
+  }
+
+  .bonif {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: #fff4e5;
+    color: #b26a00;
+  }
+
+  .tipo {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #eef1f8;
+    color: #1b2a5c;
+    white-space: nowrap;
+
+    &.tipo-M {
+      background: #fdecea;
+      color: #c62828;
+    }
+
+    &.tipo-P {
+      background: #fff4e5;
+      color: #b26a00;
+    }
+  }
+
+  .aviso.error {
+    color: #c62828;
+    margin-bottom: 8px;
+  }
+
+  .totales {
+    margin: 12px 0 0 auto;
+    max-width: 320px;
+
+    > div {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+    }
+
+    .gran-total {
+      border-top: 1px solid #d0d4dc;
+      margin-top: 4px;
+      padding-top: 6px;
+      font-weight: 700;
+      font-size: 16px;
+      color: #1b2a5c;
+    }
+  }
+}

@@ -1,0 +1,71 @@
+.devoluciones {
+  .intro {
+    color: #5f6368;
+    font-size: 13px;
+    margin: -4px 0 10px;
+  }
+
+  .filtros {
+    margin-bottom: 12px;
+
+    .campo {
+      width: 100%;
+    }
+
+    .acciones {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding-bottom: 6px;
+    }
+
+    .contador {
+      color: #5f6368;
+      font-size: 13px;
+      margin-right: auto;
+    }
+  }
+
+  .tabla {
+    width: 100%;
+
+    .codigo {
+      font-weight: 600;
+      color: #1b2a5c;
+      white-space: nowrap;
+    }
+
+    .nowrap,
+    .referencia {
+      white-space: nowrap;
+    }
+
+    .referencia {
+      font-size: 12px;
+    }
+
+    .secundario {
+      color: #5f6368;
+      font-size: 12px;
+    }
+
+    .estado {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      background: #e6f4ea;
+      color: #1e7e34;
+
+      &.anulada {
+        background: #fdecea;
+        color: #c62828;
+      }
+    }
+
+    .fila {
+      cursor: pointer;
+    }
+  }
+}

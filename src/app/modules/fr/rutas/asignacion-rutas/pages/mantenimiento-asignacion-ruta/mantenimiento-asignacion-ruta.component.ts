@@ -37,6 +37,13 @@ import {
 } from "../../model/asignacion-ruta-model-interface";
 import { RutaClienteApiService } from "../../service/ruta-cliente-api.service";
 
+/** Cliente ya asignado que coincide con el buscador de asignados (día + orden de entrega). */
+export interface IAsignadoEncontrado {
+  asignacion: IResponseRutaCliente;
+  dia: DiaSemana;
+  nombre: string;
+}
+
 interface IResultadoAsignacion {
   success: boolean;
   errors: string[];
@@ -88,6 +95,11 @@ export class MantenimientoAsignacionRutaComponent
   asignaciones: IResponseRutaCliente[] = [];
   cargandoAsignaciones = false;
   private _asignando = false;
+
+  /** Buscador de clientes YA asignados (por código o nombre) para saber en qué día quedó cada uno. */
+  busquedaAsignado = "";
+  /** Cliente resaltado en el calendario tras hacer clic en un resultado del buscador. */
+  asignadoEnfocado = "";
 
   @ViewChild(MatSort) sort!: MatSort;
   @ViewChild(MatPaginator) paginator!: MatPaginator;
@@ -237,6 +249,117 @@ export class MantenimientoAsignacionRutaComponent
           );
         },
       });
+  }
+
+  /**
+   * Asignaciones de la ruta que coinciden con el buscador (código o nombre), por día y orden.
+   * Se guarda en caché mientras no cambien la búsqueda ni los datos: si se rearmara la lista en cada
+   * detección de cambios, Angular reemplazaría los botones entre el mousedown y el mouseup y el clic
+   * en un resultado se perdería.
+   */
+  get asignadosEncontrados(): IAsignadoEncontrado[] {
+    if (
+      this._cacheBusqueda.q !== this.busquedaAsignado ||
+      this._cacheBusqueda.asignaciones !== this.asignaciones ||
+      this._cacheBusqueda.clientes !== this.clientes.data
+    ) {
+      this._cacheBusqueda = {
+        q: this.busquedaAsignado,
+        asignaciones: this.asignaciones,
+        clientes: this.clientes.data,
+        asignados: this._buscarAsignados(),
+        noAsignados: this._buscarNoAsignados(),
+      };
+    }
+    return this._cacheBusqueda.asignados;
+  }
+
+  /** Clientes del catálogo que coinciden con la búsqueda pero no están en ningún día de esta ruta. */
+  get noAsignadosEncontrados(): IResponseClienteConAsoc[] {
+    void this.asignadosEncontrados; // refresca la caché si hace falta
+    return this._cacheBusqueda.noAsignados;
+  }
+
+  trackAsignado = (_: number, r: IAsignadoEncontrado): string =>
+    `${r.asignacion.DIA}|${r.asignacion.CLIENTE}`;
+  trackCliente = (_: number, c: IResponseClienteConAsoc): string => c.CODIGO;
+
+  private _cacheBusqueda: {
+    q: string;
+    asignaciones: IResponseRutaCliente[];
+    clientes: IResponseClienteConAsoc[];
+    asignados: IAsignadoEncontrado[];
+    noAsignados: IResponseClienteConAsoc[];
+  } = { q: "", asignaciones: [], clientes: [], asignados: [], noAsignados: [] };
+
+  private _buscarAsignados(): IAsignadoEncontrado[] {
+    const q = this._normalizar(this.busquedaAsignado);
+    if (!q) return [];
+    const diaDe = (n: number): DiaSemana | undefined =>
+      this.dias.find((d) => DIA_NUMERO[d] === n);
+    return this.asignaciones
+      .map((asignacion) => ({
+        asignacion,
+        dia: diaDe(asignacion.DIA) as DiaSemana,
+        nombre: this.nombreCliente(asignacion.CLIENTE),
+      }))
+      .filter(
+        (r) =>
+          !!r.dia &&
+          this._normalizar(`${r.asignacion.CLIENTE} ${r.nombre}`).includes(q)
+      )
+      .sort(
+        (a, b) =>
+          a.asignacion.DIA - b.asignacion.DIA ||
+          a.asignacion.ORDEN - b.asignacion.ORDEN
+      );
+  }
+
+  private _buscarNoAsignados(): IResponseClienteConAsoc[] {
+    const q = this._normalizar(this.busquedaAsignado);
+    if (!q) return [];
+    const asignados = new Set(this.asignaciones.map((a) => a.CLIENTE));
+    return this.clientes.data
+      .filter(
+        (c) =>
+          !asignados.has(c.CODIGO) &&
+          this._normalizar(`${c.CODIGO} ${c.NOMBRE}`).includes(q)
+      )
+      .slice(0, 5);
+  }
+
+  coincideBusqueda(asignado: IResponseRutaCliente): boolean {
+    const q = this._normalizar(this.busquedaAsignado);
+    return (
+      !!q &&
+      this._normalizar(
+        `${asignado.CLIENTE} ${this.nombreCliente(asignado.CLIENTE)}`
+      ).includes(q)
+    );
+  }
+
+  limpiarBusquedaAsignado(): void {
+    this.busquedaAsignado = "";
+    this.asignadoEnfocado = "";
+  }
+
+  /** Lleva el calendario hasta el cliente encontrado y lo resalta. */
+  irAAsignado(r: IAsignadoEncontrado): void {
+    this.asignadoEnfocado = `${r.asignacion.DIA}|${r.asignacion.CLIENTE}`;
+    setTimeout(() =>
+      document
+        .getElementById(`mar-asig-${r.asignacion.DIA}-${r.asignacion.CLIENTE}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" })
+    );
+  }
+
+  /** Minúsculas y sin tildes, para que "jose" encuentre "JOSÉ". */
+  private _normalizar(texto: string): string {
+    return (texto || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
   }
 
   seleccionarDia(dia: DiaSemana): void {
