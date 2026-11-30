@@ -72,6 +72,8 @@ export interface IFiltroNotaCredito {
   cliente?: string;
   notaCredito?: string;
   referencia?: string;
+  /** EST_DEV: A activa, N anulada. */
+  estado?: string;
   /** YYYY-MM-DD, ambos inclusive, sobre FEC_DEV. */
   desde?: string;
   hasta?: string;

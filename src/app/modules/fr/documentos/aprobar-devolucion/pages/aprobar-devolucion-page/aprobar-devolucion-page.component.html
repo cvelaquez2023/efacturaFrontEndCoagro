@@ -1,92 +1,113 @@
-<div class="fr-page">
-<h2 class="fr-title">Aprobar Devolucion</h2>
+<div class="fr-page aprobar-devolucion">
+  <h2 class="fr-title">Aprobar Devolución</h2>
+  <div class="fr-help">
+    Devoluciones (notas de crédito) registradas en la base de datos desde las handhelds. Cada devolución
+    queda <strong>Activa (aprobada)</strong> en cuanto la handheld sincroniza; el sistema no tiene un paso de
+    aprobación manual, así que aquí se revisa su estado y su detalle.
+  </div>
 
-<div class="fr-card fr-toolbar">
-<form class="fr-search">
-  <mat-form-field class="full-with" appearance="fill">
-    <input
-      matInput
-      (keyup)="applyFilter($event)"
-      placeholder="Buscar Devolucion"
-      #input
-    />
-  </mat-form-field>
-</form>
-  <button mat-raised-button color="warn" (click)="aprobarSeleccionadas()">
-    <mat-icon>check</mat-icon>Aprobar
-  </button>
-</div>
-<div class="fr-table-wrap">
-  <table mat-table [dataSource]="listDevoluciones" matSort>
-    <ng-container matColumnDef="seleccionada">
-      <th mat-header-cell class="fr-center" *matHeaderCellDef></th>
-      <td mat-cell class="fr-center" *matCellDef="let element">
-        <mat-checkbox
-          [(ngModel)]="element.seleccionada"
-          [disabled]="element.estado !== 'Nuevo'"
-        ></mat-checkbox>
-      </td>
-    </ng-container>
-    <ng-container matColumnDef="codigo">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header
-        >Devolucion</th
-      >
-      <td mat-cell *matCellDef="let element">{{ element.codigo }}</td>
-    </ng-container>
-    <ng-container matColumnDef="ruta">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header>Ruta</th>
-      <td mat-cell *matCellDef="let element">{{ element.ruta }}</td>
-    </ng-container>
-    <ng-container matColumnDef="cliente">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header
-        >Cliente</th
-      >
-      <td mat-cell *matCellDef="let element">{{ element.cliente }}</td>
-    </ng-container>
-    <ng-container matColumnDef="documentoReferencia">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header
-        >Documento Referencia</th
-      >
-      <td mat-cell *matCellDef="let element">{{
-        element.documentoReferencia || "-"
-      }}</td>
-    </ng-container>
-    <ng-container matColumnDef="estado">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header
-        >Estado</th
-      >
-      <td mat-cell *matCellDef="let element">{{ element.estado }}</td>
-    </ng-container>
-    <ng-container matColumnDef="fecha">
-      <th mat-header-cell class="fr-center" *matHeaderCellDef mat-sort-header>Fecha</th>
-      <td mat-cell class="fr-center" *matCellDef="let element">{{
-        element.fecha | date: "shortDate"
-      }}</td>
-    </ng-container>
-    <ng-container matColumnDef="actions">
-      <th mat-header-cell *matHeaderCellDef class="fr-col-actions">Acciones</th>
-      <td mat-cell *matCellDef="let element" class="fr-col-actions">
-        <button
-          mat-icon-button
-          (click)="verDetalle(element)"
-          matTooltip="Ver detalle"
-        >
-          <mat-icon>visibility</mat-icon>
-        </button>
-      </td>
-    </ng-container>
+  <form class="fr-card filtros" (ngSubmit)="buscar()">
+    <div class="row g-2">
+      <div class="col-12 col-md-4">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Ruta</mat-label>
+          <mat-select [(ngModel)]="ruta" name="ruta">
+            <mat-option value="">Todas</mat-option>
+            <mat-option *ngFor="let r of rutas" [value]="r.RUTA">{{ r.RUTA }} - {{ r.DESCRIPCION }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-3">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Estado</mat-label>
+          <mat-select [(ngModel)]="estado" name="estado">
+            <mat-option value="">Todos</mat-option>
+            <mat-option *ngFor="let e of listaEstados" [value]="e.codigo">{{ e.nombre }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-5">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>N° devolución / nota de crédito</mat-label>
+          <input matInput [(ngModel)]="numero" name="numero" autocomplete="off" />
+        </mat-form-field>
+      </div>
+      <div class="col-12 acciones">
+        <span class="contador">{{ totalRegistros }} devolución(es)</span>
+        <button mat-stroked-button type="button" (click)="limpiar()">Limpiar</button>
+        <button mat-raised-button color="warn" type="submit"><mat-icon>search</mat-icon> Buscar</button>
+      </div>
+    </div>
+  </form>
 
-    <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-    <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-    <tr class="mat-row" *matNoDataRow>
-      <td class="mat-cell fr-empty" colspan="8">
-        No hay datos que coincidan con el filtro
-      </td>
-    </tr>
-  </table>
-  <mat-paginator
-    [pageSizeOptions]="[10, 25, 75, 100]"
-    showFirstLastButtons
-  ></mat-paginator>
-</div>
+  <div class="fr-table-wrap">
+    <table mat-table [dataSource]="notas" class="tabla">
+      <ng-container matColumnDef="numero">
+        <th mat-header-cell *matHeaderCellDef>Devolución</th>
+        <td mat-cell *matCellDef="let n" class="codigo">{{ n.NUM_DEV }}</td>
+      </ng-container>
+      <ng-container matColumnDef="fecha">
+        <th mat-header-cell *matHeaderCellDef class="fr-center">Fecha</th>
+        <td mat-cell *matCellDef="let n" class="fr-center nowrap">{{ fecha(n.FEC_DEV) | date: "dd/MM/yyyy HH:mm" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="ruta">
+        <th mat-header-cell *matHeaderCellDef>Ruta</th>
+        <td mat-cell *matCellDef="let n">
+          <strong>{{ n.COD_ZON }}</strong>
+          <div class="secundario">{{ nombreRuta(n) }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="cliente">
+        <th mat-header-cell *matHeaderCellDef>Cliente</th>
+        <td mat-cell *matCellDef="let n">
+          {{ n.CLIENTE_NOMBRE || "(no existe en el ERP)" }}
+          <div class="secundario">{{ n.COD_CLT }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="referencia">
+        <th mat-header-cell *matHeaderCellDef>Doc. referencia</th>
+        <td mat-cell *matCellDef="let n" class="referencia">{{ n.NUM_REF || "-" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="lineas">
+        <th mat-header-cell *matHeaderCellDef class="fr-num">Líneas</th>
+        <td mat-cell *matCellDef="let n" class="fr-num">{{ n.NUM_ITM }}</td>
+      </ng-container>
+      <ng-container matColumnDef="total">
+        <th mat-header-cell *matHeaderCellDef class="fr-num">Total</th>
+        <td mat-cell *matCellDef="let n" class="fr-num"><strong>{{ total(n) | currency: "USD" }}</strong></td>
+      </ng-container>
+      <ng-container matColumnDef="estado">
+        <th mat-header-cell *matHeaderCellDef class="fr-center">Estado</th>
+        <td mat-cell *matCellDef="let n" class="fr-center">
+          <span class="estado" [class.anulada]="n.EST_DEV !== 'A'">{{
+            n.EST_DEV === "A" ? "Activa (aprobada)" : estados[n.EST_DEV] || n.EST_DEV
+          }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="acciones">
+        <th mat-header-cell *matHeaderCellDef class="fr-col-actions">Acciones</th>
+        <td mat-cell *matCellDef="let n" class="fr-col-actions">
+          <button mat-icon-button type="button" matTooltip="Ver detalle" (click)="verDetalle(n)">
+            <mat-icon>visibility</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+      <tr mat-row *matRowDef="let row; columns: columnas" class="fila" (dblclick)="verDetalle(row)"></tr>
+      <tr class="mat-row" *matNoDataRow>
+        <td class="mat-cell fr-empty" [attr.colspan]="columnas.length">
+          {{ cargando ? "Consultando..." : "No hay devoluciones con esos filtros." }}
+        </td>
+      </tr>
+    </table>
+    <mat-paginator
+      [length]="totalRegistros"
+      [pageIndex]="page - 1"
+      [pageSize]="limit"
+      [pageSizeOptions]="[20, 50, 100]"
+      showFirstLastButtons
+      (page)="onPagina($event)"
+    ></mat-paginator>
+  </div>
 </div>
