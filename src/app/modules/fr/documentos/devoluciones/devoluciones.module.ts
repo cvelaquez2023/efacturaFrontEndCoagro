@@ -7,11 +7,11 @@ import { CondicionesComercialesSharedModule } from "../../administracion/condici
 
 import { DevolucionesRoutingModule } from "./devoluciones-routing.module";
 import { DevolucionesPageComponent } from "./pages/devoluciones-page/devoluciones-page.component";
-import { DetalleNotaCreditoComponent } from "./components/detalle-nota-credito/detalle-nota-credito.component";
+import { NotaCreditoSharedModule } from "./components/nota-credito-shared.module";
 
 /** Documentos → Devoluciones: consulta de notas de crédito de las handhelds (GET /fr/notaCredito). */
 @NgModule({
-  declarations: [DevolucionesPageComponent, DetalleNotaCreditoComponent],
+  declarations: [DevolucionesPageComponent],
   imports: [
     CommonModule,
     DevolucionesRoutingModule,
@@ -20,6 +20,7 @@ import { DetalleNotaCreditoComponent } from "./components/detalle-nota-credito/d
     AngularMaterialModule,
     MatNativeDateModule,
     CondicionesComercialesSharedModule,
+    NotaCreditoSharedModule,
   ],
   providers: [{ provide: MAT_DATE_LOCALE, useValue: "es-SV" }],
 })

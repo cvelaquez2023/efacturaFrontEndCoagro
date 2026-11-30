@@ -1,129 +1,124 @@
-import { AfterViewInit, Component, OnInit, ViewChild } from "@angular/core";
+import { Component, OnDestroy, OnInit } from "@angular/core";
 import { MatDialog } from "@angular/material/dialog";
-import { MatPaginator } from "@angular/material/paginator";
-import { MatSort } from "@angular/material/sort";
-import { MatTableDataSource } from "@angular/material/table";
+import { PageEvent } from "@angular/material/paginator";
 import { SnotifyPosition, SnotifyService } from "ng-snotify";
-import { DetalleAprobarDevolucionComponent } from "../detalle-aprobar-devolucion/detalle-aprobar-devolucion.component";
-import { IDevolucionFr } from "../../../devoluciones/model/devolucion-fr-model-interface";
+import { Subscription } from "rxjs";
+import { RutaApiService } from "../../../../rutas/rutas/service/ruta-api.service";
+import { DetalleNotaCreditoComponent } from "../../../devoluciones/components/detalle-nota-credito/detalle-nota-credito.component";
+import {
+  ESTADOS_NC,
+  fechaLocal,
+  INotaCredito,
+  totalNotaCredito,
+} from "../../../devoluciones/model/nota-credito-model-interface";
+import { NotaCreditoApiService } from "../../../devoluciones/service/nota-credito-api.service";
 
-// Pantalla solo visual: refleja "Aprobar Devolucion" del manual (pag. 73), disponible
-// solo si el parametro "Utiliza Aprobacion de Devoluciones" esta activo. No hay backend real.
-const MOCK_DEVOLUCIONES: (IDevolucionFr & { seleccionada: boolean })[] = [
-  {
-    codigo: "DEV0004",
-    compania: "COAGRO2",
-    ruta: "R001",
-    cliente: "CL001",
-    bodega: "BODV",
-    documentoReferencia: "FAC0060",
-    estado: "Nuevo",
-    anulada: false,
-    cantidadLineas: 2,
-    fecha: "2026-08-08",
-    lote: "L-2026-08",
-    seleccionada: false,
-  },
-  {
-    codigo: "DEV0005",
-    compania: "COAGRO2",
-    ruta: "R003",
-    cliente: "CL004",
-    bodega: "BODV",
-    documentoReferencia: "",
-    estado: "Nuevo",
-    anulada: false,
-    cantidadLineas: 1,
-    fecha: "2026-08-09",
-    lote: "L-2026-09",
-    seleccionada: false,
-  },
-  {
-    codigo: "DEV0006",
-    compania: "COAGRO2",
-    ruta: "R002",
-    cliente: "CL002",
-    bodega: "BODV",
-    documentoReferencia: "FAC0071",
-    estado: "Aprobado",
-    anulada: false,
-    cantidadLineas: 4,
-    fecha: "2026-08-04",
-    lote: "L-2026-08",
-    seleccionada: false,
-  },
-];
-
+/**
+ * Documentos → Aprobar Devolución. Antes mostraba datos de ejemplo fijos en el código; ahora lee las
+ * devoluciones (notas de crédito) reales de la base: GET /fr/notaCredito (alFAC_ENC_DEV/DET_DEV),
+ * con su estado (EST_DEV).
+ *
+ * El backend no tiene aprobación manual: la handheld envía la nota de crédito y queda registrada
+ * como Activa (aprobada) al sincronizar. Por eso aquí no hay botón "Aprobar": se revisa el estado y
+ * el detalle de cada devolución.
+ */
 @Component({
   selector: "app-aprobar-devolucion-page",
   templateUrl: "./aprobar-devolucion-page.component.html",
   styleUrls: ["./aprobar-devolucion-page.component.scss"],
 })
-export class AprobarDevolucionPageComponent implements OnInit, AfterViewInit {
+export class AprobarDevolucionPageComponent implements OnInit, OnDestroy {
   constructor(
-    private _snotifyService: SnotifyService,
-    private _dialog: MatDialog
+    private _api: NotaCreditoApiService,
+    private _rutasApi: RutaApiService,
+    private _dialog: MatDialog,
+    private _snotify: SnotifyService
   ) {}
 
-  listDevoluciones = new MatTableDataSource<
-    IDevolucionFr & { seleccionada: boolean }
-  >();
-  displayedColumns: string[] = [
-    "seleccionada",
-    "codigo",
-    "ruta",
-    "cliente",
-    "documentoReferencia",
-    "estado",
-    "fecha",
-    "actions",
-  ];
-  @ViewChild(MatSort) sort!: MatSort;
-  @ViewChild(MatPaginator) paginator!: MatPaginator;
+  readonly columnas = ["numero", "fecha", "ruta", "cliente", "referencia", "lineas", "total", "estado", "acciones"];
+  readonly estados = ESTADOS_NC;
+  readonly listaEstados = Object.entries(ESTADOS_NC).map(([codigo, nombre]) => ({ codigo, nombre }));
+  readonly total = totalNotaCredito;
+  readonly fecha = fechaLocal;
 
-  private _data = [...MOCK_DEVOLUCIONES];
+  ruta = "";
+  estado = "";
+  numero = "";
+
+  rutas: { RUTA: string; DESCRIPCION: string }[] = [];
+  notas: INotaCredito[] = [];
+  cargando = false;
+  totalRegistros = 0;
+  page = 1;
+  limit = 20;
+
+  private _consulta?: Subscription;
 
   ngOnInit(): void {
-    this.listDevoluciones.data = this._data;
+    this._rutasApi.getRutas().subscribe((r) => {
+      this.rutas = (r.result || [])
+        .map((x) => ({ RUTA: String(x.RUTA).trim(), DESCRIPCION: x.DESCRIPCION }))
+        .sort((a, b) => a.RUTA.localeCompare(b.RUTA));
+    });
+    this.consultar();
   }
 
-  ngAfterViewInit(): void {
-    this.listDevoluciones.paginator = this.paginator;
-    this.listDevoluciones.sort = this.sort;
+  ngOnDestroy(): void {
+    this._consulta?.unsubscribe();
   }
 
-  applyFilter(event: Event): void {
-    const filterValue = (event.target as HTMLInputElement).value;
-    this.listDevoluciones.filter = filterValue.trim().toLowerCase();
+  buscar(): void {
+    this.page = 1;
+    this.consultar();
   }
 
-  verDetalle(element: IDevolucionFr): void {
-    this._dialog.open(DetalleAprobarDevolucionComponent, {
-      width: "720px", maxWidth: "96vw",
-      data: element,
+  limpiar(): void {
+    this.ruta = "";
+    this.estado = "";
+    this.numero = "";
+    this.buscar();
+  }
+
+  onPagina(e: PageEvent): void {
+    this.page = e.pageIndex + 1;
+    this.limit = e.pageSize;
+    this.consultar();
+  }
+
+  consultar(): void {
+    this._consulta?.unsubscribe();
+    this.cargando = true;
+    this._consulta = this._api
+      .listar({ ruta: this.ruta, estado: this.estado, notaCredito: this.numero }, this.page, this.limit)
+      .subscribe((r) => {
+        this.cargando = false;
+        if (!r.success) {
+          this.notas = [];
+          this.totalRegistros = 0;
+          this._snotify.error(r.errors?.join(", ") || "Error al consultar las devoluciones", {
+            position: SnotifyPosition.rightTop,
+          });
+          return;
+        }
+        this.notas = r.result || [];
+        this.totalRegistros = r.pagination?.total ?? this.notas.length;
+      });
+  }
+
+  verDetalle(n: INotaCredito): void {
+    this._dialog.open(DetalleNotaCreditoComponent, {
+      width: "1000px",
+      maxWidth: "96vw",
+      data: n,
+      autoFocus: false,
     });
   }
 
-  aprobarSeleccionadas(): void {
-    const seleccionadas = this._data.filter(
-      (item) => item.seleccionada && item.estado === "Nuevo"
-    );
-    if (!seleccionadas.length) {
-      this._snotifyService.warning(
-        "Debe seleccionar al menos una devolucion en estado Nuevo",
-        { position: SnotifyPosition.rightTop }
-      );
-      return;
-    }
-    this._data = this._data.map((item) =>
-      item.seleccionada
-        ? { ...item, estado: "Aprobado" as const, seleccionada: false }
-        : item
-    );
-    this.listDevoluciones.data = this._data;
-    this._snotifyService.info(
-      "Las devoluciones seleccionadas fueron aprobadas",
-      { position: SnotifyPosition.rightTop }
+  nombreRuta(n: INotaCredito): string {
+    return (
+      n.RUTA_DESCRIPCION ||
+      this.rutas.find((r) => r.RUTA === String(n.COD_ZON).trim())?.DESCRIPCION ||
+      ""
     );
   }
 }
