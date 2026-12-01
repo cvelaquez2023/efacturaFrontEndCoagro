@@ -3,7 +3,11 @@ import { HttpErrorResponse } from "@angular/common/http";
 import { MatDialog } from "@angular/material/dialog";
 import { PageEvent } from "@angular/material/paginator";
 import { SnotifyPosition, SnotifyService } from "ng-snotify";
-import { finalize } from "rxjs/operators";
+import { EMPTY, forkJoin, Observable } from "rxjs";
+import { expand, finalize, map, reduce } from "rxjs/operators";
+import { IResponsePaginada } from "@app/shared/api-models-base-interface";
+import { ICodigoNombre } from "../../../condiciones-comerciales-shared/condiciones-comerciales.model";
+import { ArticulosClasificacionService, IArticuloClasif } from "../../articulos-clasificacion.service";
 import { BonDescApiService, FiltroBD } from "../../bon-desc-api.service";
 import { EstadoVigencia, IConfigBD, IFilaBD, llaveDe, NIVELES_PRECIO, vigenciaDe } from "../../bon-desc.model";
 import { BonDescDialogComponent, IBonDescDialogData } from "../bon-desc-dialog/bon-desc-dialog.component";
@@ -33,10 +37,51 @@ export class TablaBonDescComponent implements OnInit {
   limit = 20;
   cargando = false;
 
-  constructor(private _api: BonDescApiService, private _dialog: MatDialog, private _snotify: SnotifyService) {}
+  /** Filtros por familia (CLASIFICACION_1) y línea (CLASIFICACION_3) del artículo. */
+  filtroFamilia = "";
+  filtroLinea = "";
+  familias: ICodigoNombre[] = [];
+  lineas: ICodigoNombre[] = [];
+  private _clasif = new Map<string, IArticuloClasif>();
+  private _nombreLinea = new Map<string, string>();
+  /** Con filtro de familia/línea se traen todas las filas y se pagina aquí. */
+  private _todas: IFilaBD[] = [];
+
+  constructor(
+    private _api: BonDescApiService,
+    private _dialog: MatDialog,
+    private _snotify: SnotifyService,
+    private _clasificacion: ArticulosClasificacionService
+  ) {}
 
   ngOnInit(): void {
+    forkJoin({
+      articulos: this._clasificacion.getArticulos(),
+      familias: this._clasificacion.getFamilias(),
+      lineas: this._clasificacion.getLineas(),
+    }).subscribe(({ articulos, familias, lineas }) => {
+      this._clasif = new Map(articulos.map((a) => [a.codigo, a]));
+      this.familias = familias;
+      this.lineas = lineas;
+      this._nombreLinea = new Map(lineas.map((l) => [l.codigo, l.nombre]));
+    });
     this.cargar();
+  }
+
+  get porGrupo(): boolean {
+    return !!(this.filtroFamilia || this.filtroLinea);
+  }
+
+  /** Familia del artículo de la fila (nombre). */
+  familiaDe(fila: IFilaBD): string {
+    const f = this._clasif.get(String(fila.ARTICULO ?? "").trim())?.familia;
+    return f ? this._clasificacion.nombreFamilia(f) : "";
+  }
+
+  /** Línea del artículo de la fila (nombre). */
+  lineaDe(fila: IFilaBD): string {
+    const l = this._clasif.get(String(fila.ARTICULO ?? "").trim())?.linea;
+    return l ? this._nombreLinea.get(l) || l : "";
   }
 
   get tieneCliente(): boolean {
@@ -50,6 +95,8 @@ export class TablaBonDescComponent implements OnInit {
 
   limpiar(): void {
     this.filtro = {};
+    this.filtroFamilia = "";
+    this.filtroLinea = "";
     this.soloVigentes = false;
     this.buscar();
   }
@@ -58,6 +105,10 @@ export class TablaBonDescComponent implements OnInit {
     this.cargando = true;
     const filtro: FiltroBD = { ...this.filtro };
     if (this.soloVigentes) filtro["vigente"] = "S";
+    if (this.porGrupo) {
+      this._cargarPorGrupo(filtro);
+      return;
+    }
     this._api
       .listar(this.config, filtro, this.page, this.limit)
       .pipe(finalize(() => (this.cargando = false)))
@@ -77,7 +128,48 @@ export class TablaBonDescComponent implements OnInit {
   cambiarPagina(e: PageEvent): void {
     this.page = e.pageIndex + 1;
     this.limit = e.pageSize;
-    this.cargar();
+    if (this.porGrupo) this._paginarLocal();
+    else this.cargar();
+  }
+
+  /** Trae todas las filas (las tablas son chicas) y deja las de artículos de la familia/línea elegida. */
+  private _cargarPorGrupo(filtro: FiltroBD): void {
+    const pagina = (p: number): Observable<IResponsePaginada<IFilaBD[]>> => this._api.listar(this.config, filtro, p, 100);
+    forkJoin({
+      filas: pagina(1).pipe(
+        expand((r) => (r.success && r.pagination && r.pagination.page < r.pagination.totalPages ? pagina(r.pagination.page + 1) : EMPTY)),
+        reduce((acc, r) => {
+          if (!r.success) throw new Error((r.errors || []).join(", ") || "No se pudo consultar");
+          return acc.concat(r.result || []);
+        }, [] as IFilaBD[])
+      ),
+      articulos: this._clasificacion.getArticulos(),
+    })
+      .pipe(
+        map(({ filas, articulos }) => {
+          this._clasif = new Map(articulos.map((a) => [a.codigo, a]));
+          return filas.filter((f) => {
+            const a = this._clasif.get(String(f.ARTICULO ?? "").trim());
+            if (this.filtroFamilia && a?.familia !== this.filtroFamilia) return false;
+            if (this.filtroLinea && a?.linea !== this.filtroLinea) return false;
+            return true;
+          });
+        }),
+        finalize(() => (this.cargando = false))
+      )
+      .subscribe({
+        next: (filas) => {
+          this._todas = filas;
+          this.total = filas.length;
+          this._paginarLocal();
+        },
+        error: (e) => this._error(e instanceof Error && !(e instanceof HttpErrorResponse) ? e.message : this._mensaje(e)),
+      });
+  }
+
+  private _paginarLocal(): void {
+    const inicio = (this.page - 1) * this.limit;
+    this.filas = this._todas.slice(inicio, inicio + this.limit);
   }
 
   abrir(fila: IFilaBD | null = null): void {

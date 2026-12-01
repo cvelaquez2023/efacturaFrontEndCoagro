@@ -296,7 +296,7 @@ export class PromocionApiService {
             ? x.valor.trim().toUpperCase()
             : x.valorDescripcion || x.valor,
         CANTIDAD_MIN: x.cantidadMin,
-        DESCUENTO: body.tipo === "D" ? x.descuento : null,
+        DESCUENTO: body.tipo === "D" || body.tipo === "B" ? x.descuento : null,
         PRECIO_ESPECIAL: body.tipo === "P" ? x.precioEspecial : null,
       })),
       destinos:

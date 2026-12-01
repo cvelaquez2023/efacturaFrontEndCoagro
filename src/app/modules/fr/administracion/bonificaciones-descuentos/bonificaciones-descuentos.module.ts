@@ -3,6 +3,7 @@ import { CommonModule } from "@angular/common";
 import { FormsModule, ReactiveFormsModule } from "@angular/forms";
 import { RouterModule, Routes } from "@angular/router";
 import { AngularMaterialModule } from "@app/angular-material-modulo";
+import { MatProgressBarModule } from "@angular/material/progress-bar";
 import { AuthGuard } from "@app/guards/auth.guard";
 import { CondicionesComercialesSharedModule } from "../condiciones-comerciales-shared/condiciones-comerciales-shared.module";
 import { MetasSharedModule } from "@app/modules/metas/metas-shared/metas-shared.module";
@@ -23,6 +24,7 @@ const routes: Routes = [{ path: "", component: BonificacionesDescuentosPageCompo
     AngularMaterialModule,
     CondicionesComercialesSharedModule,
     MetasSharedModule,
+    MatProgressBarModule,
   ],
 })
 export class BonificacionesDescuentosModule {}

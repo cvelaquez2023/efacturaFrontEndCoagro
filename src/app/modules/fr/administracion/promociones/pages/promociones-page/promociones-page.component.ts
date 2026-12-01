@@ -112,6 +112,15 @@ export class PromocionesPageComponent implements OnInit, AfterViewInit {
     this.paginator?.firstPage();
   }
 
+  /** % de descuento que una bonificación da además del regalo ("4.5 %" o "4.5–10 %"); "" si no tiene. */
+  descuentoBonificacion(p: IPromocion): string {
+    const ds = p.productos.map((x) => Number(x.DESCUENTO)).filter((d) => d > 0);
+    if (!ds.length) return "";
+    const min = Math.min(...ds);
+    const max = Math.max(...ds);
+    return min === max ? `${min} %` : `${min}–${max} %`;
+  }
+
   nombreTipo(p: IPromocion): string {
     return TIPOS_PROMOCION.find((t) => t.codigo === p.TIPO)?.nombre ?? p.TIPO;
   }

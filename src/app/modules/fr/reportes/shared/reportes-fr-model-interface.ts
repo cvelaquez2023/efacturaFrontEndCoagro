@@ -77,6 +77,10 @@ export interface IBitacoraSincronizacion {
   clienteNombre: string;
   tipo: string;
   proceso: string;
+  /** Razón de la visita (VISITA.RAZON con su descripción). */
+  razon: string;
+  /** Nota que escribió el vendedor en la handheld (VISITA.NOTAS). */
+  nota: string;
   fecha: string;
   horaInicio: string | null;
   horaFin: string | null;

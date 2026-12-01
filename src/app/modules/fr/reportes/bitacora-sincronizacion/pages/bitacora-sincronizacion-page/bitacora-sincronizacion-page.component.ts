@@ -48,6 +48,8 @@ export class BitacoraSincronizacionPageComponent implements OnInit, AfterViewIni
     "cliente",
     "tipo",
     "proceso",
+    "razon",
+    "nota",
     "fecha",
     "horaInicio",
     "horaFin",
@@ -88,7 +90,7 @@ export class BitacoraSincronizacionPageComponent implements OnInit, AfterViewIni
     };
     this.resultados.filterPredicate = (fila, filtro) =>
       [fila.ruta, fila.rutaNombre, fila.handheld, fila.agente, fila.agenteNombre,
-        fila.cliente, fila.clienteNombre, fila.tipo, fila.proceso, fila.estado]
+        fila.cliente, fila.clienteNombre, fila.tipo, fila.proceso, fila.razon, fila.nota, fila.estado]
         .join(" ")
         .toLowerCase()
         .includes(filtro);
@@ -163,7 +165,9 @@ export class BitacoraSincronizacionPageComponent implements OnInit, AfterViewIni
       { header: "Agente", valor: (f: FilaBitacora) => f.agente },
       { header: "Cliente", valor: (f: FilaBitacora) => `(${f.cliente}) ${f.clienteNombre}`, width: "*" },
       { header: "Tipo", valor: (f: FilaBitacora) => f.tipo },
-      { header: "Proceso", valor: (f: FilaBitacora) => f.proceso, width: 110 },
+      { header: "Proceso", valor: (f: FilaBitacora) => f.proceso, width: 90 },
+      { header: "Razón", valor: (f: FilaBitacora) => f.razon, width: 70 },
+      { header: "Nota", valor: (f: FilaBitacora) => f.nota, width: 90 },
       { header: "Fecha", valor: (f: FilaBitacora) => fmtFecha(f.fecha) },
       { header: "Inicio", valor: (f: FilaBitacora) => fmtHora(f.horaInicio) },
       { header: "Fin", valor: (f: FilaBitacora) => fmtHora(f.horaFin) },

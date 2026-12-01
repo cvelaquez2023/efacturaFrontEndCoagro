@@ -98,10 +98,12 @@
               <input matInput type="number" min="1" step="1" formControlName="cantidadMin" [required]="tipo === 'B'" />
             </mat-form-field>
           </div>
-          <div class="col-6 col-md-2" *ngIf="tipo === 'D'">
+          <div class="col-6 col-md-2" *ngIf="tipo === 'D' || tipo === 'B'">
             <mat-form-field appearance="outline" class="campo">
-              <mat-label>Descuento %</mat-label>
-              <input matInput type="number" min="0" max="100" step="0.5" formControlName="descuento" />
+              <mat-label>{{ tipo === "B" ? "Desc. % (opcional)" : "Descuento %" }}</mat-label>
+              <input matInput type="number" min="0" max="100" step="0.01" formControlName="descuento" />
+              <mat-hint *ngIf="tipo === 'B'">Además del regalo</mat-hint>
+              <mat-error>Mayor que 0 y hasta 100</mat-error>
             </mat-form-field>
           </div>
           <div class="col-6 col-md-2" *ngIf="tipo === 'P'">
@@ -138,6 +140,12 @@
       <p class="texto-ayuda">
         Proporcional: por cada <strong>"Por cada"</strong> unidades de un producto se regala la cantidad indicada de
         <strong>cada</strong> regalo. Ej.: por cada 10, regalo A × 1 y B × 2 → si compra 25, se lleva 2 de A y 4 de B.
+      </p>
+      <p class="texto-ayuda" *ngIf="llevaDescuento">
+        <strong>Bonificación + descuento:</strong> desde la cantidad de "Por cada" se aplica el % al producto comprado
+        <strong>y además</strong> se regalan los productos de abajo. Los regalos van sin descuento. El % no se suma con
+        otros descuentos del cliente o de otras promociones: se usa el que deje el precio más bajo. Si el pedido
+        cumple con varios productos de esta promoción, el regalo se da una sola vez (por el primero que cumpla).
       </p>
       <div class="fila-producto" *ngFor="let b of bonificados.controls; let i = index" [formGroup]="filaBonificado(i)">
         <div class="row g-2 align-items-start">

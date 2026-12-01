@@ -54,6 +54,11 @@ export class ReportesFrApiService {
 
   constructor(private _httpClient: HttpClient) {}
 
+  /** Todas las filas (o hasta `top`) de cualquier GET paginado del backend de FR. */
+  getPaginado<T>(url: string, params: HttpParams = new HttpParams(), top?: number): Observable<T[]> {
+    return this._todasLasPaginas<T>(url, params, top);
+  }
+
   /** Recorre las páginas de un GET paginado hasta agotar el total o llegar a `top` filas. */
   private _todasLasPaginas<T>(
     url: string,

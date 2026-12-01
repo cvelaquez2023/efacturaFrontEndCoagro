@@ -2,7 +2,9 @@ import { Component, Inject, OnInit } from "@angular/core";
 import { AbstractControl, FormBuilder, FormGroup, ValidationErrors, Validators } from "@angular/forms";
 import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
 import { HttpErrorResponse } from "@angular/common/http";
-import { finalize } from "rxjs/operators";
+import { catchError, finalize, map, mergeMap, toArray } from "rxjs/operators";
+import { from, of } from "rxjs";
+import { ArticulosClasificacionService, IArticuloClasif } from "../../articulos-clasificacion.service";
 import { ICodigoNombre } from "../../../condiciones-comerciales-shared/condiciones-comerciales.model";
 import { forkJoin } from "rxjs";
 import { ClienteAsocRtApiService } from "../../../clientes/service/cliente-asoc-rt-api.service";
@@ -10,6 +12,18 @@ import { ReportesFrApiService } from "../../../../reportes/shared/reportes-fr-ap
 import { IOpcionBuscable } from "@app/modules/metas/metas-shared/select-buscable/select-buscable.component";
 import { BonDescApiService } from "../../bon-desc-api.service";
 import { ICampoBD, IConfigBD, IFilaBD, llaveDe, MONEDAS, NIVELES_PRECIO } from "../../bon-desc.model";
+
+/** A qué artículos aplica un registro nuevo: uno solo, o todos los de una familia / línea. */
+export type AplicarA = "articulo" | "familia" | "linea";
+
+/** Resultado de crear un registro por cada artículo de la familia / línea. */
+export interface IResumenGrupo {
+  creados: number;
+  fallidos: { articulo: string; descripcion: string; error: string }[];
+}
+
+/** Peticiones simultáneas al crear por familia / línea. */
+const CONCURRENCIA = 4;
 
 export interface IBonDescDialogData {
   config: IConfigBD;
@@ -56,8 +70,21 @@ export class BonDescDialogComponent implements OnInit {
   clientesRuta: IOpcionBuscable[] = [];
   cargandoClientes = false;
 
+  /** Crear por familia / línea (solo al crear y si la tabla lleva artículo). */
+  aplicarA: AplicarA = "articulo";
+  grupoFamilia = "";
+  grupoLinea = "";
+  familias: ICodigoNombre[] = [];
+  lineas: ICodigoNombre[] = [];
+  articulosGrupo: IArticuloClasif[] = [];
+  cargandoArticulos = false;
+  progreso = { hechos: 0, total: 0 };
+  resumen: IResumenGrupo | null = null;
+  private _articulos: IArticuloClasif[] = [];
+
   constructor(
     fb: FormBuilder,
+    private _clasificacion: ArticulosClasificacionService,
     private _api: BonDescApiService,
     private _clientesRt: ClienteAsocRtApiService,
     private _reportes: ReportesFrApiService,
@@ -94,6 +121,16 @@ export class BonDescDialogComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    if (!this.esEdicion && this.tieneArticulo) {
+      this.cargandoArticulos = true;
+      this._clasificacion.getArticulos().subscribe((arts) => {
+        this._articulos = arts;
+        this.cargandoArticulos = false;
+        this.actualizarGrupo();
+      });
+      this._clasificacion.getFamilias().subscribe((f) => (this.familias = f));
+      this._clasificacion.getLineas().subscribe((l) => (this.lineas = l));
+    }
     if (this.esEdicion || !this.cfg.entidad.some((c) => c.tipo === "cliente")) return;
     this.cargandoClientes = true;
     forkJoin({ clientes: this._clientesRt.getClientesConNombre(), asignados: this._reportes.getRutaClientes() }).subscribe({
@@ -109,6 +146,37 @@ export class BonDescDialogComponent implements OnInit {
       },
       error: () => (this.cargandoClientes = false),
     });
+  }
+
+  get tieneArticulo(): boolean {
+    return this.cfg.entidad.some((c) => c.clave === "articulo");
+  }
+
+  get porGrupo(): boolean {
+    return !this.esEdicion && this.aplicarA !== "articulo";
+  }
+
+  /** Al cambiar a familia/línea el artículo deja de ser obligatorio (se crea uno por artículo). */
+  cambiarAplicarA(): void {
+    const control = this.form.get("articulo");
+    if (control) {
+      control.setValidators(this.porGrupo ? null : Validators.required);
+      if (this.porGrupo) control.setValue(null);
+      control.updateValueAndValidity();
+    }
+    this.resumen = null;
+    this.actualizarGrupo();
+  }
+
+  /** Artículos de la familia y/o línea elegidas. */
+  actualizarGrupo(): void {
+    if (!this.porGrupo || (!this.grupoFamilia && !this.grupoLinea)) {
+      this.articulosGrupo = [];
+      return;
+    }
+    this.articulosGrupo = this._articulos.filter(
+      (a) => (!this.grupoFamilia || a.familia === this.grupoFamilia) && (!this.grupoLinea || a.linea === this.grupoLinea)
+    );
   }
 
   get campos(): ICampoBD[] {
@@ -158,6 +226,11 @@ export class BonDescDialogComponent implements OnInit {
     });
     if (!this.esEdicion) this.cfg.entidad.forEach((c) => (body[c.clave] = String(v[c.clave] ?? "").trim()));
 
+    if (this.porGrupo) {
+      this._guardarPorGrupo(body);
+      return;
+    }
+
     this.guardando = true;
     this.errores = [];
     const peticion = this.esEdicion
@@ -176,5 +249,51 @@ export class BonDescDialogComponent implements OnInit {
         this.errores = errs?.length ? errs : ["No se pudo conectar con el servidor"];
       },
     });
+  }
+
+  /** Un registro por cada artículo de la familia / línea. Los que el backend rechaza (artículo que no
+   *  tiene la handheld, rango que se cruza con otro…) se listan al final; los demás quedan creados. */
+  private _guardarPorGrupo(body: Record<string, unknown>): void {
+    const articulos = this.articulosGrupo;
+    if (!articulos.length) {
+      this.errores = [
+        this.grupoFamilia || this.grupoLinea
+          ? "La familia / línea elegida no tiene artículos."
+          : "Elija una familia o una línea.",
+      ];
+      return;
+    }
+    this.guardando = true;
+    this.errores = [];
+    this.resumen = null;
+    this.progreso = { hechos: 0, total: articulos.length };
+    const textoError = (e: unknown): string => {
+      const errs = e instanceof HttpErrorResponse ? (e.error as { errors?: string[] } | null)?.errors : null;
+      return errs?.length ? errs.join(", ") : "No se pudo conectar con el servidor";
+    };
+    from(articulos)
+      .pipe(
+        mergeMap(
+          (a) =>
+            this._api.crear(this.cfg, { ...body, articulo: a.codigo }).pipe(
+              map((r) => ({ a, error: r.success ? "" : (r.errors || []).join(", ") || "No se pudo guardar" })),
+              catchError((e) => of({ a, error: textoError(e) })),
+              finalize(() => this.progreso.hechos++)
+            ),
+          CONCURRENCIA
+        ),
+        toArray(),
+        finalize(() => (this.guardando = false))
+      )
+      .subscribe((resultados) => {
+        const fallidos = resultados
+          .filter((r) => r.error)
+          .map((r) => ({ articulo: r.a.codigo, descripcion: r.a.descripcion, error: r.error }));
+        this.resumen = { creados: resultados.length - fallidos.length, fallidos };
+      });
+  }
+
+  cerrarResumen(): void {
+    this._ref.close((this.resumen?.creados ?? 0) > 0);
   }
 }
