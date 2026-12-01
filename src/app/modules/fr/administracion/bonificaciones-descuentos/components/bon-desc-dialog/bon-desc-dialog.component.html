@@ -23,8 +23,41 @@
               </ng-container>
             </ng-container>
             <ng-container *ngSwitchCase="'articulo'">
-              <app-buscador-erp tipo="articulo" [etiqueta]="c.etiqueta" [texto]="textos[c.clave] || ''" [requerido]="true"
+              <div class="aplicar-a" *ngIf="!esEdicion">
+                <span class="aplicar-a-titulo">Crear para:</span>
+                <mat-radio-group [(ngModel)]="aplicarA" [ngModelOptions]="{ standalone: true }" (change)="cambiarAplicarA()"
+                  [disabled]="guardando || !!resumen">
+                  <mat-radio-button value="articulo">Un artículo</mat-radio-button>
+                  <mat-radio-button value="familia">Una familia</mat-radio-button>
+                  <mat-radio-button value="linea">Una línea</mat-radio-button>
+                </mat-radio-group>
+              </div>
+              <app-buscador-erp *ngIf="!porGrupo" tipo="articulo" [etiqueta]="c.etiqueta" [texto]="textos[c.clave] || ''" [requerido]="true"
                 [deshabilitado]="esEdicion" (seleccion)="elegir(c, $event)"></app-buscador-erp>
+              <ng-container *ngIf="porGrupo">
+                <mat-form-field appearance="outline">
+                  <mat-label>Familia{{ aplicarA === "linea" ? " (opcional)" : "" }}</mat-label>
+                  <mat-select [(ngModel)]="grupoFamilia" [ngModelOptions]="{ standalone: true }" (selectionChange)="actualizarGrupo()"
+                    [disabled]="guardando || !!resumen">
+                    <mat-option value="">{{ aplicarA === "linea" ? "Todas" : "Elija una familia" }}</mat-option>
+                    <mat-option *ngFor="let f of familias" [value]="f.codigo">{{ f.nombre }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Línea{{ aplicarA === "familia" ? " (opcional)" : "" }}</mat-label>
+                  <mat-select [(ngModel)]="grupoLinea" [ngModelOptions]="{ standalone: true }" (selectionChange)="actualizarGrupo()"
+                    [disabled]="guardando || !!resumen">
+                    <mat-option value="">{{ aplicarA === "familia" ? "Todas" : "Elija una línea" }}</mat-option>
+                    <mat-option *ngFor="let l of lineas" [value]="l.codigo">{{ l.nombre }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <div class="nota" *ngIf="cargandoArticulos">Cargando artículos…</div>
+                <div class="nota" *ngIf="!cargandoArticulos && (grupoFamilia || grupoLinea)">
+                  Se creará un registro por cada uno de los <strong>{{ articulosGrupo.length }}</strong> artículo(s) de esta
+                  {{ grupoFamilia && grupoLinea ? "familia y línea" : grupoFamilia ? "familia" : "línea" }}.
+                  Los que la handheld no tenga o ya tengan un rango que se cruce se informan al final.
+                </div>
+              </ng-container>
             </ng-container>
             <mat-form-field appearance="outline" *ngSwitchCase="'nivel'">
               <mat-label>{{ c.etiqueta }}</mat-label>
@@ -106,6 +139,21 @@
     </div>
     <div class="error" *ngIf="form.errors?.['porcentaje']">Un descuento en porcentaje no puede pasar de 100.</div>
 
+    <div class="progreso" *ngIf="guardando && porGrupo">
+      <mat-progress-bar mode="determinate" [value]="progreso.total ? (progreso.hechos / progreso.total) * 100 : 0"></mat-progress-bar>
+      <div class="nota">Creando {{ progreso.hechos }} de {{ progreso.total }}…</div>
+    </div>
+
+    <div class="resumen-grupo" *ngIf="resumen">
+      <div class="ok"><mat-icon>check_circle</mat-icon> Se crearon {{ resumen.creados }} registro(s).</div>
+      <ng-container *ngIf="resumen.fallidos.length">
+        <div class="fallo"><mat-icon>warning</mat-icon> {{ resumen.fallidos.length }} artículo(s) no se crearon:</div>
+        <ul>
+          <li *ngFor="let f of resumen.fallidos"><strong>{{ f.articulo }}</strong> {{ f.descripcion }}: {{ f.error }}</li>
+        </ul>
+      </ng-container>
+    </div>
+
     <div class="errores-backend" *ngIf="errores.length">
       <mat-icon>error</mat-icon>
       <ul>
@@ -114,10 +162,13 @@
     </div>
   </div>
 
-  <div mat-dialog-actions [align]="'end'">
+  <div mat-dialog-actions [align]="'end'" *ngIf="resumen">
+    <button mat-raised-button color="warn" type="button" (click)="cerrarResumen()">Cerrar</button>
+  </div>
+  <div mat-dialog-actions [align]="'end'" *ngIf="!resumen">
     <button mat-raised-button type="button" mat-dialog-close [disabled]="guardando">Cancelar</button>
-    <button mat-raised-button color="warn" type="button" [disabled]="guardando" (click)="guardar()">
-      {{ guardando ? "Guardando…" : esEdicion ? "Guardar cambios" : "Guardar" }}
+    <button mat-raised-button color="warn" type="button" [disabled]="guardando || (porGrupo && !articulosGrupo.length)" (click)="guardar()">
+      {{ guardando ? "Guardando…" : esEdicion ? "Guardar cambios" : porGrupo ? "Crear " + articulosGrupo.length + " registro(s)" : "Guardar" }}
     </button>
   </div>
 </div>

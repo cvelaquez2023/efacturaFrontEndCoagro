@@ -1,0 +1,180 @@
+<div class="fr-page descuentos-otorgados">
+  <h2 class="fr-title">Descuentos por Línea de Negocio / Proveedor</h2>
+  <div class="fr-help">
+    Pedidos y clientes de las handhelds que recibieron descuento. La línea de negocio y el proveedor salen de la meta
+    de venta del artículo; si el artículo no tiene meta, del ERP (familia y proveedor del artículo).
+  </div>
+
+  <div class="fr-card filtros">
+    <div class="row g-2 align-items-center">
+      <div class="col-6 col-md-2">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Desde</mat-label>
+          <input matInput type="date" [(ngModel)]="desde" />
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-2">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Hasta</mat-label>
+          <input matInput type="date" [(ngModel)]="hasta" />
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-3">
+        <mat-form-field appearance="outline" class="campo">
+          <mat-label>Ruta</mat-label>
+          <mat-select [(ngModel)]="ruta">
+            <mat-option value="">Todas</mat-option>
+            <mat-option *ngFor="let r of rutas" [value]="r.RUTA">{{ r.RUTA }} - {{ r.DESCRIPCION }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="col-12 col-md-3">
+        <div class="agrupar">
+          <span>Agrupar por</span>
+          <mat-button-toggle-group [(ngModel)]="agruparPor" (change)="agrupar()">
+            <mat-button-toggle value="linea">Línea de negocio</mat-button-toggle>
+            <mat-button-toggle value="proveedor">Proveedor</mat-button-toggle>
+          </mat-button-toggle-group>
+        </div>
+      </div>
+      <div class="col-12 col-md-2 acciones">
+        <button mat-raised-button color="warn" type="button" [disabled]="cargando" (click)="consultar()">
+          <mat-icon>search</mat-icon> Consultar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="nota" *ngIf="cargando">Consultando pedidos con descuento…</div>
+
+  <ng-container *ngIf="consultado && !cargando">
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="fr-kpi">
+          <div class="fr-kpi-label">Pedidos con descuento</div>
+          <div class="fr-kpi-value">{{ totalPedidos }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="fr-kpi">
+          <div class="fr-kpi-label">Clientes</div>
+          <div class="fr-kpi-value">{{ totalClientes }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="fr-kpi">
+          <div class="fr-kpi-label">Líneas con descuento</div>
+          <div class="fr-kpi-value">{{ filas.length }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="fr-kpi">
+          <div class="fr-kpi-label">Total descontado</div>
+          <div class="fr-kpi-value">{{ money(totalDescuento) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fr-subtitle">Resumen por {{ etiquetaGrupo.toLowerCase() }}</div>
+    <div class="fr-table-wrap">
+      <table class="fr-simple">
+        <thead>
+          <tr>
+            <th>{{ etiquetaGrupo }}</th>
+            <th class="fr-num">Pedidos</th>
+            <th class="fr-num">Clientes</th>
+            <th class="fr-num">Líneas</th>
+            <th class="fr-num">Monto bruto</th>
+            <th class="fr-num">Descuento</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let g of grupos" class="grupo" [class.activo]="grupoActivo === g.clave" (click)="elegirGrupo(g)"
+            matTooltip="Ver solo este grupo en el detalle">
+            <td><strong>{{ g.nombre }}</strong></td>
+            <td class="fr-num">{{ g.pedidos }}</td>
+            <td class="fr-num">{{ g.clientes }}</td>
+            <td class="fr-num">{{ g.lineas }}</td>
+            <td class="fr-num">{{ money(g.montoBruto) }}</td>
+            <td class="fr-num"><strong>{{ money(g.montoDesc) }}</strong></td>
+          </tr>
+          <tr *ngIf="!grupos.length">
+            <td colspan="6" class="fr-empty">No hay pedidos con descuento en esas fechas.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="detalle-barra">
+      <div class="fr-subtitle">
+        Detalle de pedidos y clientes
+        <span class="filtro-activo" *ngIf="grupoActivo">
+          · {{ nombreGrupoActivo() }}
+          <button mat-icon-button type="button" (click)="grupoActivo = ''" matTooltip="Ver todos"><mat-icon>close</mat-icon></button>
+        </span>
+      </div>
+      <div class="fr-actions">
+        <button mat-stroked-button type="button" [disabled]="!filas.length" (click)="pdf()"><mat-icon>picture_as_pdf</mat-icon> PDF</button>
+        <button mat-stroked-button type="button" [disabled]="!filas.length" (click)="excel()"><mat-icon>grid_on</mat-icon> Excel</button>
+      </div>
+    </div>
+    <div class="fr-table-wrap">
+      <table mat-table [dataSource]="detalle">
+        <ng-container matColumnDef="pedido">
+          <th mat-header-cell *matHeaderCellDef>Pedido</th>
+          <td mat-cell *matCellDef="let f">
+            <strong class="nowrap">{{ f.pedido }}</strong>
+            <div class="secundario">{{ f.tipoDoc }}{{ f.enviadoErp ? " · enviado al ERP" : "" }}</div>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="fecha">
+          <th mat-header-cell *matHeaderCellDef class="fr-center">Fecha</th>
+          <td mat-cell *matCellDef="let f" class="fr-center nowrap">{{ fmtFechaHora(f.fecha) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="ruta">
+          <th mat-header-cell *matHeaderCellDef>Ruta</th>
+          <td mat-cell *matCellDef="let f"><strong>{{ f.ruta }}</strong></td>
+        </ng-container>
+        <ng-container matColumnDef="cliente">
+          <th mat-header-cell *matHeaderCellDef>Cliente</th>
+          <td mat-cell *matCellDef="let f">
+            {{ f.clienteNombre || "(sin nombre)" }}
+            <div class="secundario">{{ f.cliente }}</div>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="articulo">
+          <th mat-header-cell *matHeaderCellDef>Artículo</th>
+          <td mat-cell *matCellDef="let f">
+            {{ f.descripcion }}
+            <div class="secundario" *ngIf="f.articulo">{{ f.articulo }} · {{ f.cantidad }} u.</div>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="linea">
+          <th mat-header-cell *matHeaderCellDef>Línea de negocio</th>
+          <td mat-cell *matCellDef="let f">
+            {{ f.lineaNombre || f.lineaCodigo || "-" }}
+            <div class="secundario" *ngIf="f.origen">según {{ f.origen === "Meta" ? "meta de venta" : "ERP" }}</div>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="proveedor">
+          <th mat-header-cell *matHeaderCellDef>Proveedor</th>
+          <td mat-cell *matCellDef="let f">{{ f.proveedorNombre || f.proveedorCodigo || "-" }}</td>
+        </ng-container>
+        <ng-container matColumnDef="porc">
+          <th mat-header-cell *matHeaderCellDef class="fr-num">% desc.</th>
+          <td mat-cell *matCellDef="let f" class="fr-num">{{ f.porcDesc ? f.porcDesc + " %" : "-" }}</td>
+        </ng-container>
+        <ng-container matColumnDef="monto">
+          <th mat-header-cell *matHeaderCellDef class="fr-num">Descuento</th>
+          <td mat-cell *matCellDef="let f" class="fr-num"><strong>{{ money(f.montoDesc) }}</strong></td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+        <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+        <tr class="mat-row" *matNoDataRow>
+          <td class="mat-cell fr-empty" [attr.colspan]="columnas.length">No hay pedidos con descuento en esas fechas.</td>
+        </tr>
+      </table>
+    </div>
+  </ng-container>
+</div>

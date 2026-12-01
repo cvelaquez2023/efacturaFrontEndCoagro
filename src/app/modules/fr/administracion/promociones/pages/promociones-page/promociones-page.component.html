@@ -64,6 +64,7 @@
               <ng-container *ngFor="let b of p.bonificados; let ultimo = last">
                 {{ b.CANTIDAD }} × {{ b.ARTICULO_DESCRIPCION }}{{ ultimo ? "" : " + " }}
               </ng-container>
+              <ng-container *ngIf="descuentoBonificacion(p) as d"> y además {{ d }} de descuento</ng-container>
             </small>
           </td>
         </ng-container>

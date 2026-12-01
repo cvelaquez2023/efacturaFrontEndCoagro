@@ -16,6 +16,7 @@ const liquidacionAgentesPage = "liquidacion-agentes";
 const visitasDiaPage = "visitas-dia";
 const ubicacionesVisitaPage = "ubicaciones-visita";
 const motivosNoVentaPage = "motivos-no-venta";
+const descuentosOtorgadosPage = "descuentos-otorgados";
 const cargaClientesPage = "carga-clientes";
 const cargaArticulosPage = "carga-articulos";
 const cargaBodegasPage = "carga-bodegas";
@@ -113,6 +114,10 @@ export const PATHS_FR_PAGES = {
   motivosNoVenta: {
     withSlash: `/${ModuloFRPage}/${motivosNoVentaPage}`,
     onLyPath: motivosNoVentaPage,
+  },
+  descuentosOtorgados: {
+    withSlash: `/${ModuloFRPage}/${descuentosOtorgadosPage}`,
+    onLyPath: descuentosOtorgadosPage,
   },
   cargaClientes: {
     withSlash: `/${ModuloFRPage}/${cargaClientesPage}`,

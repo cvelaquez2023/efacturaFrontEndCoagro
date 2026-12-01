@@ -126,6 +126,8 @@ export class BitacoraSincronizacionApiService {
       clienteNombre: v.CLIENTE_NOMBRE ?? "",
       tipo: TIPOS_VISITA[tipo] ?? tipo,
       proceso,
+      razon: limpio(v.RAZON_DESCRIPCION) || limpio(v.RAZON),
+      nota: limpio(v.NOTAS),
       fecha: v.INICIO,
       horaInicio: v.INICIO,
       horaFin: v.FIN,

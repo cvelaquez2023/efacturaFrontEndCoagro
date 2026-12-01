@@ -117,6 +117,13 @@ const routes: Routes = [
         (m) => m.MotivosNoVentaModule
       ),
   },
+  {
+    path: PATHS_FR_PAGES.descuentosOtorgados.onLyPath,
+    loadChildren: () =>
+      import("../fr/reportes/descuentos-otorgados/descuentos-otorgados.module").then(
+        (m) => m.DescuentosOtorgadosModule
+      ),
+  },
   //Procesos
   {
     path: PATHS_FR_PAGES.cargaClientes.onLyPath,

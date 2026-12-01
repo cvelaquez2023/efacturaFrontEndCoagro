@@ -93,6 +93,17 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
     return this.form.get("tipo")!.value;
   }
 
+  /** Bonificación con % de descuento en algún producto (caso "regalo + descuento" del backend). */
+  get llevaDescuento(): boolean {
+    return (
+      this.tipo === "B" &&
+      this.productos.controls.some((f) => {
+        const v = f.get("descuento")!.value;
+        return v !== null && v !== "" && Number(v) > 0;
+      })
+    );
+  }
+
   get destino(): DestinoPromocion {
     return this.form.get("destino")!.value;
   }
@@ -181,7 +192,16 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
         c.updateValueAndValidity({ emitEvent: false });
       };
       poner("cantidadMin", tipo === "B" ? [Validators.required, Validators.min(1)] : [Validators.min(1)]);
-      poner("descuento", tipo === "D" ? [Validators.required, Validators.min(0.01), Validators.max(100)] : []);
+      // En bonificación (B) el % es opcional: la app da el regalo y además ese descuento en la línea
+      // del producto comprado (al llegar a "Por cada"), igual que en una promoción de descuento.
+      poner(
+        "descuento",
+        tipo === "D"
+          ? [Validators.required, Validators.min(0.01), Validators.max(100)]
+          : tipo === "B"
+          ? [Validators.min(0.01), Validators.max(100)]
+          : []
+      );
       poner("precioEspecial", tipo === "P" ? [Validators.required, Validators.min(0.0001)] : []);
     });
   }
@@ -291,7 +311,7 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
         alcance: x.alcance,
         valor: String(x.valor ?? "").trim(),
         cantidadMin: num(x.cantidadMin),
-        descuento: tipo === "D" ? num(x.descuento) : null,
+        descuento: tipo === "D" || tipo === "B" ? num(x.descuento) : null,
         precioEspecial: tipo === "P" ? num(x.precioEspecial) : null,
         valorDescripcion: x.valorDescripcion,
       })),
@@ -307,6 +327,9 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
       if (new Set(codigos).size !== codigos.length) faltan.push("Hay un producto regalado repetido");
       if (body.bonificados.some((b) => !(b.cantidad != null && Number.isInteger(b.cantidad) && b.cantidad > 0)))
         faltan.push("La cantidad gratis debe ser un entero mayor a cero");
+      // Bonificación + descuento (backend): el % es opcional, mayor que 0 y hasta 100; precio especial no.
+      if (body.productos.some((x) => x.descuento != null && !(x.descuento > 0 && x.descuento <= 100)))
+        faltan.push("El descuento de cada producto debe ser mayor que 0 y hasta 100 (o déjelo vacío)");
       if (faltan.length) {
         this._aviso(faltan.join(". "));
         return;

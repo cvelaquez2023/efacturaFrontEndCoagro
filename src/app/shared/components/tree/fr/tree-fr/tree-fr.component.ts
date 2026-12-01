@@ -91,6 +91,10 @@ const TREE_DATA: FrNode[] = [
         name: "Motivos de No Venta",
         constante: "_motivosNoVenta",
       },
+      {
+        name: "Descuentos por Línea / Proveedor",
+        constante: "_descuentosOtorgados",
+      },
     ],
   },
   {
@@ -299,6 +303,9 @@ export class TreeFrComponent implements OnInit {
         break;
       case "_motivosNoVenta":
         void this._router.navigateByUrl(PATHS_FR_PAGES.motivosNoVenta.withSlash);
+        break;
+      case "_descuentosOtorgados":
+        void this._router.navigateByUrl(PATHS_FR_PAGES.descuentosOtorgados.withSlash);
         break;
       case "_cargaClientes":
         void this._router.navigateByUrl(PATHS_FR_PAGES.cargaClientes.withSlash);

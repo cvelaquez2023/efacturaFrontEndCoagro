@@ -25,6 +25,24 @@
           <input matInput [(ngModel)]="filtro['articulo']" (keyup.enter)="buscar()" autocomplete="off" />
         </mat-form-field>
       </div>
+      <div class="col-6 col-md-3">
+        <mat-form-field appearance="outline">
+          <mat-label>Familia</mat-label>
+          <mat-select [(ngModel)]="filtroFamilia" (selectionChange)="buscar()">
+            <mat-option value="">Todas</mat-option>
+            <mat-option *ngFor="let f of familias" [value]="f.codigo">{{ f.nombre }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-3">
+        <mat-form-field appearance="outline">
+          <mat-label>Línea</mat-label>
+          <mat-select [(ngModel)]="filtroLinea" (selectionChange)="buscar()">
+            <mat-option value="">Todas</mat-option>
+            <mat-option *ngFor="let l of lineas" [value]="l.codigo">{{ l.nombre }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
       <div class="col-6 col-md-2" *ngIf="config.esBonificacion">
         <mat-form-field appearance="outline">
           <mat-label>Artículo regalado</mat-label>
@@ -74,6 +92,10 @@
           <td>
             <div class="nombre">{{ f.DESCRIPCION_ARTICULO || f.ARTICULO }}</div>
             <div class="codigo">Cód. {{ f.ARTICULO }}</div>
+            <div class="clasif" *ngIf="familiaDe(f) || lineaDe(f)">
+              <span *ngIf="familiaDe(f)">Familia: {{ familiaDe(f) }}</span>
+              <span *ngIf="lineaDe(f)">Línea: {{ lineaDe(f) }}</span>
+            </div>
           </td>
           <td class="centro">{{ textoCantidades(f) }}</td>
           <td class="centro">

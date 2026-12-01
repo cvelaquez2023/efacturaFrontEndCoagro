@@ -1,0 +1,62 @@
+.descuentos-otorgados {
+  .campo {
+    width: 100%;
+  }
+
+  .agrupar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 18px;
+
+    span {
+      font-size: 12px;
+      color: #5f6368;
+    }
+  }
+
+  .acciones {
+    display: flex;
+    justify-content: flex-end;
+    padding-bottom: 18px;
+  }
+
+  .nota {
+    color: #5f6368;
+    margin: 8px 0;
+  }
+
+  tr.grupo {
+    cursor: pointer;
+
+    &:hover td {
+      background: #fdecea !important;
+    }
+
+    &.activo td {
+      background: #f8d7d5 !important;
+    }
+  }
+
+  .detalle-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .filtro-activo {
+    color: #5f6368;
+    font-weight: 400;
+  }
+
+  .secundario {
+    color: #5f6368;
+    font-size: 12px;
+  }
+
+  .nowrap {
+    white-space: nowrap;
+  }
+}

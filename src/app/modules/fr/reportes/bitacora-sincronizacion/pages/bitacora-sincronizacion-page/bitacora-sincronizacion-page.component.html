@@ -96,6 +96,14 @@
         <th mat-header-cell *matHeaderCellDef mat-sort-header>Proceso</th>
         <td mat-cell *matCellDef="let f" class="col-proceso">{{ f.proceso }}</td>
       </ng-container>
+      <ng-container matColumnDef="razon">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Razón</th>
+        <td mat-cell *matCellDef="let f" class="col-razon">{{ f.razon || "-" }}</td>
+      </ng-container>
+      <ng-container matColumnDef="nota">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Nota</th>
+        <td mat-cell *matCellDef="let f" class="col-nota">{{ f.nota || "-" }}</td>
+      </ng-container>
       <ng-container matColumnDef="fecha">
         <th mat-header-cell class="fr-center" *matHeaderCellDef mat-sort-header>Fecha</th>
         <td mat-cell class="fr-center" *matCellDef="let f">{{ fmtFecha(f.fecha) }}</td>

@@ -21,7 +21,7 @@
       </mat-expansion-panel-header>
       <app-tree-cliente></app-tree-cliente>
     </mat-expansion-panel>
-    <mat-expansion-panel (click)="Proveedorclick()">
+    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Proveedorclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>receipt</mat-icon> <span>Proveedores-DTEs</span>
@@ -29,7 +29,7 @@
       </mat-expansion-panel-header>
       <app-tree-proveedor></app-tree-proveedor>
     </mat-expansion-panel>
-    <mat-expansion-panel (click)="Contingenciaclick()">
+    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Contingenciaclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>store</mat-icon> <span>Contingencia</span>
@@ -37,7 +37,7 @@
       </mat-expansion-panel-header>
       <app-tree-ci></app-tree-ci>
     </mat-expansion-panel>
-    <mat-expansion-panel (click)="Usuarioclick()">
+    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Usuarioclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>folder_shared</mat-icon> <span>Usuarios</span>
@@ -53,7 +53,7 @@
       </mat-expansion-panel-header>
       <app-tree-fr></app-tree-fr>
     </mat-expansion-panel>
-    <mat-expansion-panel (click)="Metasclick()">
+    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Metasclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>emoji_events</mat-icon> <span>Metas</span>

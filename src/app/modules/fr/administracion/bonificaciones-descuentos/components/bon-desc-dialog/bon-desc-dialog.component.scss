@@ -45,3 +45,59 @@
     }
   }
 }
+
+/* Crear por familia / línea */
+.aplicar-a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+
+  .aplicar-a-titulo {
+    font-weight: 500;
+  }
+
+  mat-radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+  }
+}
+
+.progreso {
+  margin: 12px 0;
+}
+
+.resumen-grupo {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  background: #fafafa;
+
+  .ok,
+  .fallo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+  }
+
+  .ok {
+    color: #1b5e20;
+  }
+
+  .fallo {
+    margin-top: 8px;
+    color: #b26a00;
+  }
+
+  ul {
+    max-height: 180px;
+    overflow-y: auto;
+    margin: 6px 0 0;
+    padding-left: 20px;
+    font-size: 12.5px;
+  }
+}

@@ -53,8 +53,9 @@ const COL_CLIENTE: IColumnaMonitor[] = [
 const PENDIENTE =
   "Sin datos — pendiente backend: aún no existe endpoint para este tipo de documento.";
 
-/** Pestañas del monitor (manual FRd pág. 135): Rutas y Pedidos con datos reales, el resto con sus
- *  columnas definidas para cuando el backend exponga cada tipo de documento. */
+/** Pestañas del monitor (manual FRd pág. 135): Rutas, Pedidos, Devoluciones, Cobros y Depósitos con
+ *  datos reales; Facturas, Consignaciones, Garantías y Traspasos con sus columnas definidas para cuando
+ *  el backend exponga esos documentos a la web. */
 export const TABS_MONITOR: ITabMonitor[] = [
   {
     tipo: "rutas",
@@ -100,15 +101,19 @@ export const TABS_MONITOR: ITabMonitor[] = [
     columnas: [
       ...COL_RUTA,
       { key: "FACTURA", header: "Factura" },
+      { key: "PEDIDO", header: "Pedido" },
       ...COL_CLIENTE,
       { key: "FECHA", header: "Fecha", formato: "fecha" },
-      { key: "HORA_INICIO", header: "Hora Inicio", formato: "hora" },
-      { key: "HORA_FIN", header: "Hora Fin", formato: "hora" },
+      { key: "HORA", header: "Hora", formato: "hora" },
       { key: "CONDICION_PAGO", header: "Condición Pago" },
+      { key: "DESCUENTO", header: "Descuento", formato: "monto" },
       { key: "MONTO", header: "Monto", formato: "monto" },
       { key: "ESTADO", header: "Estado" },
     ],
-    nota: PENDIENTE,
+    nota:
+      "Facturas del ERP (Softland, CINCOH.FACTURA). La ruta, el agente y la handheld salen del vendedor de la " +
+      "factura (el agente asignado a la ruta). El backend consulta como máximo 31 días por llamada; los rangos " +
+      "más largos se piden por tramos.",
   },
   {
     tipo: "devoluciones",
@@ -116,14 +121,15 @@ export const TABS_MONITOR: ITabMonitor[] = [
     icono: "assignment_return",
     columnas: [
       ...COL_RUTA,
-      { key: "DEVOLUCION", header: "Devolución" },
-      { key: "FACTURA", header: "Factura" },
+      { key: "DEVOLUCION", header: "Nota de crédito" },
+      { key: "FACTURA", header: "Doc. referencia" },
       ...COL_CLIENTE,
       { key: "FECHA", header: "Fecha", formato: "fecha" },
+      { key: "MOTIVO", header: "Motivo" },
       { key: "MONTO", header: "Monto", formato: "monto" },
       { key: "ESTADO", header: "Estado" },
     ],
-    nota: PENDIENTE,
+    nota: "Notas de crédito (devoluciones) enviadas por la handheld (alFAC_ENC_DEV).",
   },
   {
     tipo: "consignaciones",
@@ -147,13 +153,14 @@ export const TABS_MONITOR: ITabMonitor[] = [
     columnas: [
       ...COL_RUTA,
       { key: "RECIBO", header: "Recibo" },
+      { key: "DOCUMENTO", header: "Documento cobrado" },
       ...COL_CLIENTE,
       { key: "FECHA", header: "Fecha", formato: "fecha" },
       { key: "TIPO_PAGO", header: "Tipo Pago" },
       { key: "MONTO", header: "Monto", formato: "monto" },
       { key: "ESTADO", header: "Estado" },
     ],
-    nota: PENDIENTE,
+    nota: "Documentos cobrados en los recibos de la handheld (alCXC_DET_DEP), uno por fila.",
   },
   {
     tipo: "depositos",
@@ -161,13 +168,17 @@ export const TABS_MONITOR: ITabMonitor[] = [
     icono: "account_balance",
     columnas: [
       ...COL_RUTA,
-      { key: "DEPOSITO", header: "Depósito" },
+      { key: "DEPOSITO", header: "Recibo / Depósito" },
       { key: "BANCO", header: "Banco" },
       { key: "CUENTA", header: "Cuenta" },
       { key: "FECHA", header: "Fecha", formato: "fecha" },
+      { key: "LINEAS", header: "Documentos", formato: "numero" },
+      { key: "TIPO_PAGO", header: "Formas de pago" },
       { key: "MONTO", header: "Monto", formato: "monto" },
+      { key: "ESTADO", header: "Estado" },
+      { key: "NOTAS", header: "Notas" },
     ],
-    nota: PENDIENTE,
+    nota: "Recibos / depósitos de la handheld (alCXC_ENC_DEP). La ruta y el agente son los de la handheld.",
   },
   {
     tipo: "garantias",
