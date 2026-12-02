@@ -9,13 +9,14 @@ import { CondicionesComercialesSharedModule } from "../condiciones-comerciales-s
 import { MetasSharedModule } from "@app/modules/metas/metas-shared/metas-shared.module";
 import { BonificacionesDescuentosPageComponent } from "./pages/bonificaciones-descuentos-page/bonificaciones-descuentos-page.component";
 import { TablaBonDescComponent } from "./components/tabla-bon-desc/tabla-bon-desc.component";
+import { TablaLineaNegocioComponent } from "./components/tabla-linea-negocio/tabla-linea-negocio.component";
 import { BonDescDialogComponent } from "./components/bon-desc-dialog/bon-desc-dialog.component";
 
 const routes: Routes = [{ path: "", component: BonificacionesDescuentosPageComponent, canActivate: [AuthGuard] }];
 
 /** FR → Administración → Bonificaciones y Descuentos (DESCUENTO_/BONIFICACION_ CLIART y NIVEL). */
 @NgModule({
-  declarations: [BonificacionesDescuentosPageComponent, TablaBonDescComponent, BonDescDialogComponent],
+  declarations: [TablaLineaNegocioComponent, BonificacionesDescuentosPageComponent, TablaBonDescComponent, BonDescDialogComponent],
   imports: [
     CommonModule,
     FormsModule,

@@ -29,6 +29,10 @@ import {
   TipoPromocion,
 } from "../../../condiciones-comerciales-shared/condiciones-comerciales.model";
 import { PromocionApiService } from "../../service/promocion-api.service";
+import {
+  ILineaNegocioClientes,
+  LineasNegocioClientesService,
+} from "../../../condiciones-comerciales-shared/lineas-negocio-clientes.service";
 
 export interface IPromocionDialogData {
   promocion?: IPromocion;
@@ -57,11 +61,39 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
     private _fb: FormBuilder,
     private _snotify: SnotifyService,
     private _api: PromocionApiService,
-    private _catalogos: CatalogosComercialesService
+    private _catalogos: CatalogosComercialesService,
+    private _lineasSrv: LineasNegocioClientesService
   ) {}
 
+  /** Rutas de las líneas de negocio elegidas. */
+  get rutasDeLineas(): string[] {
+    const elegidas: string[] = this.form?.get("lineasNegocio")?.value ?? [];
+    return [...new Set(this.lineasNegocio.filter((l) => elegidas.includes(l.codigo)).flatMap((l) => l.rutas))].sort();
+  }
+
+  /** Al editar: si las rutas de la promoción son justo las de una o varias líneas, se muestra como línea. */
+  private _detectarLinea(): void {
+    const p = this.data.promocion;
+    if (!p || p.DESTINO !== "R") return;
+    const rutas = new Set(p.destinos.filter((d) => d.TIPO === "R").map((d) => String(d.VALOR).trim()));
+    const lineas = this.lineasNegocio.filter((l) => l.rutas.length && l.rutas.every((r) => rutas.has(r)));
+    const union = new Set(lineas.flatMap((l) => l.rutas));
+    if (lineas.length && union.size === rutas.size) {
+      this.form.patchValue({ destino: "N", lineasNegocio: lineas.map((l) => l.codigo) });
+    }
+  }
+
   readonly tipos = TIPOS_PROMOCION;
-  readonly destinos = DESTINOS;
+  /**
+   * "Línea de negocio" (N) es solo de la pantalla: al guardar se convierte en destino R con las rutas de
+   * los vendedores de las líneas elegidas, que es lo que el backend y la handheld ya entienden.
+   */
+  readonly destinos: { codigo: string; nombre: string }[] = [
+    ...DESTINOS.slice(0, 2),
+    { codigo: "N", nombre: "Línea de negocio" },
+    ...DESTINOS.slice(2),
+  ];
+  lineasNegocio: ILineaNegocioClientes[] = [];
   readonly alcances = ALCANCES;
 
   form!: FormGroup;
@@ -121,6 +153,7 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
         destino: [p?.DESTINO ?? ("T" as DestinoPromocion), Validators.required],
         rutas: [p?.destinos.filter((d) => d.TIPO === "R").map((d) => d.VALOR) ?? []],
         tiposCliente: [p?.destinos.filter((d) => d.TIPO === "K").map((d) => d.VALOR) ?? []],
+        lineasNegocio: [[] as string[]],
         activa: [p ? p.ACTIVA === "S" : true],
         productos: this._fb.array([]),
         bonificados: this._fb.array([]),
@@ -143,6 +176,10 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
     this._catalogos.getLineas().subscribe((l) => (this.lineas = l));
     this._catalogos.getRutas().subscribe((r) => (this.rutas = r));
     this._catalogos.getTiposCliente().subscribe((t) => (this.tiposCliente = t));
+    this._lineasSrv.getLineas().subscribe((l) => {
+      this.lineasNegocio = l;
+      this._detectarLinea();
+    });
   }
 
   ngOnDestroy(): void {
@@ -265,10 +302,15 @@ export class PromocionDialogComponent implements OnInit, OnDestroy {
     const f = this.form.value;
     const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
     const tipo = f.tipo as TipoPromocion;
-    const destino = f.destino as DestinoPromocion;
+    const porLinea = (f.destino as string) === "N";
+    if (porLinea && !this.rutasDeLineas.length) {
+      this._aviso("Elija al menos una línea de negocio con rutas asignadas");
+      return;
+    }
+    const destino = (porLinea ? "R" : f.destino) as DestinoPromocion;
     const destinos: { tipo: TipoDestino; valor: string; descripcion?: string }[] =
       destino === "R"
-        ? (f.rutas as string[]).map((valor) => ({
+        ? ((porLinea ? this.rutasDeLineas : f.rutas) as string[]).map((valor) => ({
             tipo: "R",
             valor,
             descripcion: this.rutas.find((r) => r.codigo === valor)?.nombre,

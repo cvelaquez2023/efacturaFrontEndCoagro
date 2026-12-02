@@ -9,7 +9,7 @@
  * La entidad no se edita (se borra y se crea de nuevo). No se permiten rangos traslapados.
  */
 
-export type TipoCampo = "cliente" | "articulo" | "nivel" | "moneda" | "tipoDescuento" | "numero" | "porcentaje";
+export type TipoCampo = "cliente" | "articulo" | "nivel" | "moneda" | "lineaNegocio" | "tipoDescuento" | "numero" | "porcentaje";
 
 export interface ICampoBD {
   /** Nombre camelCase en query/body/URL (cliente, articulo, nivelPrecio, porcDesc…). */
@@ -33,6 +33,12 @@ export interface IConfigBD {
   valores: ICampoBD[];
   /** Bonificación (regala producto) o descuento. */
   esBonificacion: boolean;
+  /**
+   * Pestaña "por línea de negocio": no tiene tabla propia. Crea / lista / borra registros de
+   * `base` (la tabla por cliente) para TODOS los clientes de la línea y los muestra agrupados.
+   */
+  porLineaNegocio?: boolean;
+  base?: IConfigBD;
 }
 
 /** Fila tal como la devuelve GET /fr/<recurso> (columnas + nombres agregados por el backend). */
@@ -83,7 +89,7 @@ const bonificacion: ICampoBD[] = [
   { clave: "factorBonif", columna: "FACTOR_BONIF", etiqueta: "Factor (opcional)", tipo: "numero", obligatorio: false, ayuda: "Cada cuántas unidades compradas se regala (si aplica)" },
 ];
 
-export const CONFIGS_BD: IConfigBD[] = [
+const CONFIGS_TODAS: IConfigBD[] = [
   {
     recurso: "descuentoCliart",
     titulo: "Descuentos por cliente",
@@ -126,6 +132,51 @@ export const CONFIGS_BD: IConfigBD[] = [
     entidad: [nivel, moneda, articulo],
     valores: bonificacion,
     esBonificacion: true,
+  },
+];
+
+export const CONFIG_DESC_CLIENTE = CONFIGS_TODAS[0];
+export const CONFIG_DESC_NIVEL = CONFIGS_TODAS[1];
+export const CONFIG_BONIF_CLIENTE = CONFIGS_TODAS[2];
+export const CONFIG_BONIF_NIVEL = CONFIGS_TODAS[3];
+
+const lineaNegocio: ICampoBD = {
+  clave: "lineaNegocio",
+  columna: "LINEA_NEGOCIO",
+  etiqueta: "Línea de negocio",
+  tipo: "lineaNegocio",
+  obligatorio: true,
+};
+
+/**
+ * Pestañas de la pantalla. "Por línea de negocio" (Agrícola, Veterinaria 1 y 2) reemplaza a "por nivel
+ * de precio": se guarda un registro por cliente de la línea en DESCUENTO_CLIART / BONIFICACION_CLIART,
+ * que son las tablas que baja la handheld. Los registros por nivel de precio que ya existan no se tocan.
+ */
+export const CONFIGS_BD: IConfigBD[] = [
+  CONFIG_DESC_CLIENTE,
+  {
+    ...CONFIG_DESC_CLIENTE,
+    titulo: "Descuentos por línea de negocio",
+    singular: "descuento por línea de negocio",
+    icono: "category",
+    descripcion:
+      "Descuento de un artículo para todos los clientes de una línea de negocio (clientes de las rutas de sus vendedores). Se guarda un descuento por cliente.",
+    entidad: [lineaNegocio, CONFIG_DESC_CLIENTE.entidad[1]],
+    porLineaNegocio: true,
+    base: CONFIG_DESC_CLIENTE,
+  },
+  CONFIG_BONIF_CLIENTE,
+  {
+    ...CONFIG_BONIF_CLIENTE,
+    titulo: "Bonificaciones por línea de negocio",
+    singular: "bonificación por línea de negocio",
+    icono: "workspaces",
+    descripcion:
+      "Producto que se regala a todos los clientes de una línea de negocio al comprar un artículo. Se guarda una bonificación por cliente.",
+    entidad: [lineaNegocio, CONFIG_BONIF_CLIENTE.entidad[1]],
+    porLineaNegocio: true,
+    base: CONFIG_BONIF_CLIENTE,
   },
 ];
 

@@ -195,6 +195,20 @@
           </mat-form-field>
         </div>
         <div class="col-12 col-md-7" [ngSwitch]="destino">
+          <div *ngSwitchCase="'N'">
+            <mat-form-field appearance="outline" class="campo">
+              <mat-label>Líneas de negocio</mat-label>
+              <mat-select formControlName="lineasNegocio" multiple>
+                <mat-option *ngFor="let l of lineasNegocio" [value]="l.codigo">
+                  {{ l.nombre }} ({{ l.clientes.length }} clientes)
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+            <div class="texto-ayuda" *ngIf="rutasDeLineas.length">
+              Aplica a los clientes de las rutas {{ rutasDeLineas.join(", ") }} (vendedores de la línea). Se guarda como
+              promoción por rutas.
+            </div>
+          </div>
           <mat-form-field *ngSwitchCase="'R'" appearance="outline" class="campo">
             <mat-label>Rutas</mat-label>
             <mat-select formControlName="rutas" multiple>

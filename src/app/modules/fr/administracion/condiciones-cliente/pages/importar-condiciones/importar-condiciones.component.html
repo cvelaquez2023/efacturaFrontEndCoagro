@@ -1,0 +1,100 @@
+<div class="fr-page fr-dialog importar-condiciones">
+  <h2 mat-dialog-title>Importar condiciones especiales (Excel)</h2>
+
+  <mat-dialog-content>
+    <div class="fr-help">
+      Suba la plantilla <strong>condiciones_especiales_*.xlsx</strong> (hoja <em>Condiciones</em>). Por cada fila se
+      identifica si es un <strong>producto</strong> (código exacto), una <strong>línea</strong> (CALOX, REVEEX, MSD…)
+      o una <strong>familia</strong> (CREDELIO, BRAVECTO…). Si el cliente ya tiene una condición para el mismo
+      producto, línea o familia se <strong>reemplaza</strong>; sus demás condiciones se conservan.
+    </div>
+
+    <div class="barra">
+      <input #entrada type="file" accept=".xlsx" hidden (change)="elegirArchivo($event)" />
+      <button mat-raised-button color="primary" type="button" [disabled]="leyendo || guardando" (click)="entrada.click()">
+        <mat-icon>upload_file</mat-icon> {{ archivo ? "Elegir otro archivo" : "Elegir archivo" }}
+      </button>
+      <span class="archivo" *ngIf="archivo">{{ archivo }}</span>
+    </div>
+
+    <div class="error-archivo" *ngIf="errorArchivo">{{ errorArchivo }}</div>
+    <div class="nota" *ngIf="leyendo">Leyendo el archivo y validando clientes y productos…</div>
+
+    <ng-container *ngIf="filas.length && !leyendo">
+      <div class="resumen">
+        <span class="chip nueva">{{ cuenta.nueva }} nuevas</span>
+        <span class="chip reemplaza">{{ cuenta.reemplaza }} reemplazan una existente</span>
+        <span class="chip error" *ngIf="cuenta.error">{{ cuenta.error }} con error (no se importan)</span>
+        <span class="chip omitida" *ngIf="cuenta.omitida">{{ cuenta.omitida }} repetidas</span>
+      </div>
+
+      <div class="resultado" *ngIf="terminado">
+        <mat-icon>{{ fallidas ? "warning" : "check_circle" }}</mat-icon>
+        Importación terminada: {{ correctas }} guardadas{{ fallidas ? ", " + fallidas + " con error" : "" }}.
+      </div>
+      <mat-progress-bar *ngIf="guardando" mode="determinate" [value]="(progreso / validas.length) * 100"></mat-progress-bar>
+
+      <div class="fr-table-wrap">
+        <table mat-table [dataSource]="filas">
+          <ng-container matColumnDef="fila">
+            <th mat-header-cell *matHeaderCellDef class="fr-center">Fila</th>
+            <td mat-cell *matCellDef="let f" class="fr-center">{{ f.fila }}</td>
+          </ng-container>
+          <ng-container matColumnDef="cliente">
+            <th mat-header-cell *matHeaderCellDef>Cliente</th>
+            <td mat-cell *matCellDef="let f">
+              {{ f.clienteNombre || "(no encontrado)" }}
+              <div class="secundario">{{ f.cliente || f.clienteTexto }}</div>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="objetivo">
+            <th mat-header-cell *matHeaderCellDef>Producto, familia o línea</th>
+            <td mat-cell *matCellDef="let f">
+              {{ f.valorDescripcion || f.objetivoTexto }}
+              <div class="secundario">
+                <ng-container *ngIf="f.alcance">{{ etiquetaAlcance(f.alcance) }} · {{ f.valor }}</ng-container>
+                <ng-container *ngIf="!f.alcance">{{ f.objetivoTexto }}</ng-container>
+              </div>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="condicion">
+            <th mat-header-cell *matHeaderCellDef>Condición</th>
+            <td mat-cell *matCellDef="let f">
+              <span *ngIf="f.precioEspecial !== null">Precio especial {{ money(f.precioEspecial) }} sin IVA</span>
+              <span *ngIf="f.precioEspecial === null && f.descuentoMax !== null">Descuento máx. {{ f.descuentoMax }} %</span>
+              <div class="secundario" *ngIf="f.cantidadMin">Desde {{ f.cantidadMin }} unidades</div>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="hasta">
+            <th mat-header-cell *matHeaderCellDef class="fr-center">Vigente hasta</th>
+            <td mat-cell *matCellDef="let f" class="fr-center">{{ f.fechaFin || "Sin vencimiento" }}</td>
+          </ng-container>
+          <ng-container matColumnDef="estado">
+            <th mat-header-cell *matHeaderCellDef>Estado</th>
+            <td mat-cell *matCellDef="let f">
+              <ng-container *ngIf="!f.resultado">
+                <span class="estado" [ngClass]="f.estado">{{
+                  f.estado === "nueva" ? "Nueva" : f.estado === "reemplaza" ? "Reemplaza" : f.estado === "omitida" ? "Repetida" : "Error"
+                }}</span>
+                <div class="secundario error-texto" *ngFor="let e of f.errores">{{ e }}</div>
+              </ng-container>
+              <ng-container *ngIf="f.resultado">
+                <span class="estado" [ngClass]="f.resultado === 'ok' ? 'nueva' : 'error'">{{ f.resultadoTexto }}</span>
+              </ng-container>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="columnas; sticky: true"></tr>
+          <tr mat-row *matRowDef="let row; columns: columnas" [class.fila-error]="row.estado === 'error'"></tr>
+        </table>
+      </div>
+    </ng-container>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" [disabled]="guardando" (click)="cerrar()">{{ terminado ? "Cerrar" : "Cancelar" }}</button>
+    <button mat-raised-button color="warn" type="button" *ngIf="!terminado"
+      [disabled]="!validas.length || guardando || leyendo" (click)="importar()">
+      <mat-icon>save</mat-icon> Importar {{ validas.length }} condiciones
+    </button>
+  </mat-dialog-actions>
+</div>
