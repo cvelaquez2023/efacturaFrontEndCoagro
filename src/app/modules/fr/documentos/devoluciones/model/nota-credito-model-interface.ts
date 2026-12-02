@@ -38,6 +38,10 @@ export interface INotaCredito {
   /** Descripción de COD_MODIFICACION (catálogo de la app). */
   MOTIVO: string | null;
   RAZON_MODIF: string | null;
+  /** Aprobación desde la web (pendiente de backend): 'S' aprobada, 'N' / null pendiente. */
+  APROBADO?: string | null;
+  APROBADO_POR?: string | null;
+  FECHA_APROBACION?: string | null;
   [columna: string]: unknown;
 }
 

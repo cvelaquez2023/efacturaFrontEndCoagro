@@ -13,7 +13,20 @@ const URL_NOTA_CREDITO = environment.host + "/fr/notaCredito";
   providedIn: "root",
 })
 export class NotaCreditoApiService {
+  /**
+   * true cuando el backend tenga PUT /fr/notaCredito/:cia/:ruta/:notaCredito/aprobar y devuelva
+   * APROBADO / APROBADO_POR / FECHA_APROBACION (y la sync los mande a la app). Mientras tanto el
+   * botón "Aprobar" se ve deshabilitado.
+   */
+  static readonly APROBACION_DISPONIBLE: boolean = false;
+
   constructor(private _http: HttpClient) {}
+
+  /** Aprueba la nota de crédito (el vendedor ve el cambio en la app al sincronizar). */
+  aprobar(n: Pick<INotaCredito, "COD_CIA" | "COD_ZON" | "NUM_DEV">): Observable<IResponse<unknown>> {
+    const url = [URL_NOTA_CREDITO, n.COD_CIA, n.COD_ZON, n.NUM_DEV].map((p, i) => (i ? encodeURIComponent(p) : p)).join("/");
+    return this._http.put<IResponse<unknown>>(`${url}/aprobar`, { aprobado: "S" });
+  }
 
   /** GET /fr/notaCredito?ruta&cliente&notaCredito&referencia&desde&hasta&page&limit (más recientes primero). */
   listar(filtro: IFiltroNotaCredito, page: number, limit: number): Observable<IResponsePaginada<INotaCredito[]>> {

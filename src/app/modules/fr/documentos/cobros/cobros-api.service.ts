@@ -10,7 +10,19 @@ const URL_DEPOSITO = environment.host + "/fr/deposito";
 /** Consulta de cobros (recibos/depósitos de la handheld): GET /fr/deposito… (solo lectura). */
 @Injectable({ providedIn: "root" })
 export class CobrosApiService {
+  /**
+   * true cuando el backend tenga PUT /fr/deposito/:consecDep/aprobar y devuelva APROBADO /
+   * APROBADO_POR / FECHA_APROBACION (y la sync los mande a la app). Mientras tanto el botón
+   * "Aprobar" se ve deshabilitado.
+   */
+  static readonly APROBACION_DISPONIBLE: boolean = false;
+
   constructor(private _http: HttpClient) {}
+
+  /** Aprueba el recibo completo (todos sus documentos pagados). */
+  aprobar(consecDep: number): Observable<IResponse<unknown>> {
+    return this._http.put<IResponse<unknown>>(`${URL_DEPOSITO}/${consecDep}/aprobar`, { aprobado: "S" });
+  }
 
   private _params(filtro: IFiltroCobros, page: number, limit: number): HttpParams {
     let p = new HttpParams().set("page", page).set("limit", limit);

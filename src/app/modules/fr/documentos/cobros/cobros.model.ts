@@ -27,6 +27,10 @@ export interface IRecibo {
   TOTAL_CHE: number;
   TOTAL_DEP: number;
   TOTAL_TRA: number;
+  /** Aprobación desde la web (pendiente de backend): 'S' aprobado, 'N' / null pendiente. */
+  APROBADO?: string | null;
+  APROBADO_POR?: string | null;
+  FECHA_APROBACION?: string | null;
   /** Solo en el detalle. */
   lineas?: ILineaRecibo[];
 }
@@ -61,6 +65,10 @@ export interface IDocumentoPagado extends ILineaRecibo {
   DOC_PRO: string;
   HANDHELD: string;
   MONTO_PAGADO: number;
+  /** Aprobación del recibo (ver IRecibo). */
+  APROBADO?: string | null;
+  APROBADO_POR?: string | null;
+  FECHA_APROBACION?: string | null;
 }
 
 /** `totales` de GET /fr/deposito/documentos (de TODO lo filtrado, no solo la página). */

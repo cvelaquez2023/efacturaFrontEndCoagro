@@ -1,7 +1,8 @@
 <div class="fr-page devoluciones">
   <h2 class="fr-title">Devoluciones</h2>
   <p class="intro">
-    Notas de crédito emitidas desde las handhelds. Solo consulta: se crean en la handheld y llegan al sincronizar.
+    Notas de crédito emitidas desde las handhelds: se crean en la handheld y llegan al sincronizar. Aquí se pueden
+    imprimir y aprobar; el vendedor ve la aprobación en la app al sincronizar.
   </p>
 
   <form class="fr-card filtros" [formGroup]="filtros" (ngSubmit)="buscar()">
@@ -117,12 +118,27 @@
           <span class="estado" [class.anulada]="n.EST_DEV !== 'A'">{{ estados[n.EST_DEV] || n.EST_DEV }}</span>
         </td>
       </ng-container>
+      <ng-container matColumnDef="aprobacion">
+        <th mat-header-cell *matHeaderCellDef class="fr-center">Aprobación</th>
+        <td mat-cell *matCellDef="let n" class="fr-center">
+          <span class="estado" [class.pendiente]="!aprobada(n)">{{ aprobada(n) ? "Aprobada" : "Pendiente" }}</span>
+          <div class="secundario" *ngIf="aprobada(n) && n.APROBADO_POR">{{ n.APROBADO_POR }}</div>
+        </td>
+      </ng-container>
       <ng-container matColumnDef="acciones">
         <th mat-header-cell *matHeaderCellDef class="fr-col-actions">Acciones</th>
         <td mat-cell *matCellDef="let n" class="fr-col-actions">
           <button mat-icon-button type="button" matTooltip="Ver detalle" (click)="verDetalle(n)">
             <mat-icon>visibility</mat-icon>
           </button>
+          <button mat-icon-button type="button" matTooltip="Imprimir (PDF)" [disabled]="ocupada === n.NUM_DEV" (click)="imprimir(n)">
+            <mat-icon>print</mat-icon>
+          </button>
+          <span [matTooltip]="!aprobacionDisponible ? 'Falta en el backend el endpoint para aprobar' : aprobada(n) ? 'Ya está aprobada' : 'Aprobar'">
+            <button mat-icon-button type="button" color="primary" [disabled]="!aprobacionDisponible || aprobada(n) || ocupada === n.NUM_DEV" (click)="aprobar(n)">
+              <mat-icon>task_alt</mat-icon>
+            </button>
+          </span>
         </td>
       </ng-container>
 

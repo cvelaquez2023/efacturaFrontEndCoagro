@@ -237,13 +237,15 @@ export const LINEAS_MOCK: ICodigoNombre[] = [
 
 /** erpadmin.alFAC_TIP_CLT (18 filas, CINCOH). Ya se envía a la app en /fr/sync/clientes, pero no
  *  hay un GET admin para la web todavía. */
+/** Copia del catálogo erpadmin.alFAC_TIPO_CLI (COD_CIA 'COAGRO', 02/12/2026) por si el servidor aún no
+ *  tiene GET /fr/tipoCliente. */
 export const TIPOS_CLIENTE_MOCK: ICodigoNombre[] = [
-  ["ND", "NO DEFINIDA"], ["LOC", "Arturo Romero"], ["EXT", "Exterior"], ["DET", "Detallista"],
-  ["MAY", "Mayorista"], ["01", "AGROSERVICIO AGRICOLA"], ["02", "CAJAS DE CREDITO"],
-  ["03", "SECTOR REFORMADO"], ["04", "PRIVADOS"], ["05", "VETERINARIO"],
-  ["06", "GRANDES CONTRIBUYENTES"], ["07", "FERRETERIA"], ["08", "VIVEROS"],
-  ["09", "CODISTRIBUIDOR"], ["10", "INSTITUCIONALES"], ["11", "HCD"], ["12", "HORECA"],
-  ["13", "ESUNOFI"],
+  ["01", "AGROFERRETERIA"], ["02", "AGROSERVICIO"], ["03", "AVICULTOR"], ["04", "CADENA DE TIENDAS"],
+  ["05", "CAFETALERO"], ["06", "CAÑERO"], ["07", "CLINICA VETERINARIA"], ["09", "DISTRIBUIDOR"],
+  ["10", "GANADERIA"], ["11", "HORTICULTOR"], ["12", "OTROS"], ["13", "PET SHOP"],
+  ["14", "PLANTA DE ALIMENTOS"], ["15", "PORCICULTOR"], ["16", "PRODUCCION DE CAMARON"],
+  ["17", "PRODUCCION DE TILAPIA"], ["18", "REFUGIO"], ["19", "TIENDA"], ["20", "TIENDA ONLINE"],
+  ["21", "VETERINARIO INDEPENDIENTE"], ["22", "AGROVETERINARIA"], ["23", "AGRICOLA"],
 ].map(([codigo, nombre]) => ({ codigo, nombre }));
 
 /** Precio base de prueba ($ sin IVA) mientras no exista /fr/precioVigente: en el ERP

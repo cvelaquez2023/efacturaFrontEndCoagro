@@ -220,3 +220,28 @@
   color: #455a64;
   margin-top: 10px;
 }
+
+.para-toggle {
+  margin-bottom: 4px;
+
+  mat-icon {
+    margin-right: 4px;
+    font-size: 18px;
+    height: 18px;
+    width: 18px;
+    vertical-align: middle;
+  }
+}
+
+.tarjeta-tipo {
+  background: #f1f8ee;
+  border-color: #4c9a2a;
+
+  .icono-grupo {
+    vertical-align: middle;
+    font-size: 18px;
+    height: 18px;
+    width: 18px;
+    margin-right: 2px;
+  }
+}
