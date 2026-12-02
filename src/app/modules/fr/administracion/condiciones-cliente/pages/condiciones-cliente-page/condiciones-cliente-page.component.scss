@@ -22,7 +22,7 @@
 .error-campo {
   color: #c62828;
   font-size: 12px;
-  margin-top: -14px;
+  margin-top: 6px;
   margin-bottom: 6px;
 }
 
@@ -119,4 +119,104 @@
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+.icono-tab {
+  margin-right: 6px;
+  font-size: 20px;
+  height: 20px;
+  width: 20px;
+}
+
+.condicion.en-edicion {
+  outline: 2px solid #1565c0;
+  border-radius: 6px;
+}
+
+.productos {
+  margin-top: 8px;
+  border: 1px solid #e0e0e0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fafbfd;
+}
+
+.productos-encabezado {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.productos-resumen {
+  font-size: 12.5px;
+  color: #5f6368;
+}
+
+.filtro-productos {
+  width: 220px;
+  margin-bottom: -1.25em;
+}
+
+.productos-vacio {
+  font-size: 13px;
+  color: #5f6368;
+  padding: 8px 2px;
+}
+
+.tabla-productos {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    text-align: left;
+    font-weight: 600;
+    color: #455a64;
+    border-bottom: 1px solid #e0e0e0;
+    padding: 6px 8px;
+    position: sticky;
+    top: 0;
+    background: #fafbfd;
+    z-index: 1;
+  }
+
+  td {
+    padding: 4px 8px;
+    border-bottom: 1px solid #f0f0f0;
+  }
+
+  tbody tr {
+    cursor: pointer;
+
+    &:hover {
+      background: #eef3fb;
+    }
+
+    &.desmarcado {
+      color: #9e9e9e;
+    }
+  }
+
+  .col-check {
+    width: 44px;
+  }
+
+  .codigo {
+    white-space: nowrap;
+    color: #546e7a;
+  }
+}
+
+.productos .fr-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.progreso {
+  font-size: 13px;
+  color: #455a64;
+  margin-top: 10px;
 }

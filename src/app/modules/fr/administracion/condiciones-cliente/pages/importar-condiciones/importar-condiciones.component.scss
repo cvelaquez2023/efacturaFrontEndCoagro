@@ -1,0 +1,92 @@
+.importar-condiciones {
+  .barra {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0;
+  }
+
+  .archivo {
+    color: #5f6368;
+  }
+
+  .error-archivo {
+    color: #b3261e;
+    margin: 8px 0;
+  }
+
+  .nota {
+    color: #5f6368;
+    margin: 8px 0;
+  }
+
+  .resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 12px;
+  }
+
+  .chip {
+    border-radius: 12px;
+    padding: 2px 10px;
+    font-size: 12px;
+    background: #eceff1;
+
+    &.nueva {
+      background: #e6f4ea;
+      color: #137333;
+    }
+    &.reemplaza {
+      background: #e8f0fe;
+      color: #1a56b8;
+    }
+    &.error {
+      background: #fce8e6;
+      color: #b3261e;
+    }
+  }
+
+  .resultado {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+    font-weight: 500;
+  }
+
+  .fr-table-wrap {
+    max-height: 52vh;
+    overflow: auto;
+  }
+
+  .secundario {
+    color: #5f6368;
+    font-size: 12px;
+  }
+
+  .error-texto {
+    color: #b3261e;
+  }
+
+  .estado {
+    font-weight: 500;
+
+    &.nueva {
+      color: #137333;
+    }
+    &.reemplaza {
+      color: #1a56b8;
+    }
+    &.error {
+      color: #b3261e;
+    }
+    &.omitida {
+      color: #5f6368;
+    }
+  }
+
+  tr.fila-error td {
+    background: #fff8f7;
+  }
+}

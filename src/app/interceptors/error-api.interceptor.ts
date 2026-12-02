@@ -22,8 +22,16 @@ export const TIEMPO_ESPERA_HTTP = new HttpContextToken<number>(() => REQUEST_TIM
  *  cargador de pantalla completa: `new HttpContext().set(SIN_CARGADOR, true)`. */
 export const SIN_CARGADOR = new HttpContextToken<boolean>(() => false);
 
+/** Espera antes de quitar el cargador: si en ese tiempo sale otra petición (paginación, catálogos
+ *  en cadena) el cargador sigue visible en vez de apagarse y volver a encenderse. */
+const ESPERA_CIERRE_CARGADOR_MS = 250;
+
 @Injectable()
 export class ErrorApiInterceptor implements HttpInterceptor {
+  /** Peticiones con cargador en curso: se muestra una sola vez mientras haya alguna pendiente. */
+  private _pendientes = 0;
+  private _cierre: ReturnType<typeof setTimeout> | null = null;
+
   constructor(
     private _snotifyService: SnotifyService,
     private _ngxService: NgxUiLoaderService
@@ -34,16 +42,33 @@ export class ErrorApiInterceptor implements HttpInterceptor {
     next: HttpHandler
   ): Observable<HttpEvent<unknown>> {
     const conCargador = !request.context.get(SIN_CARGADOR);
-    if (conCargador) this._ngxService.start();
+    if (conCargador) this._abrirCargador();
 
     return next.handle(request).pipe(
       timeout(request.context.get(TIEMPO_ESPERA_HTTP)),
       finalize(() => {
-        if (conCargador) this._ngxService.stop();
+        if (conCargador) this._cerrarCargador();
       }),
       catchError((error: unknown) => this._errorHandler(error))
     );
   }
+  private _abrirCargador(): void {
+    if (this._cierre) {
+      clearTimeout(this._cierre);
+      this._cierre = null;
+    }
+    if (this._pendientes++ === 0) this._ngxService.start();
+  }
+
+  private _cerrarCargador(): void {
+    this._pendientes = Math.max(0, this._pendientes - 1);
+    if (this._pendientes > 0 || this._cierre) return;
+    this._cierre = setTimeout(() => {
+      this._cierre = null;
+      if (this._pendientes === 0) this._ngxService.stop();
+    }, ESPERA_CIERRE_CARGADOR_MS);
+  }
+
   private _errorHandler(error: unknown): Observable<never> {
     if (error instanceof HttpErrorResponse) {
       this.errorsHttpClient(error);

@@ -16,6 +16,7 @@ import {
   PRECIOS_BASE_MOCK,
   TIPOS_CLIENTE_MOCK,
 } from "./condiciones-comerciales.model";
+import { todasLasPaginas } from "./paginas";
 
 const URL_LINEA_ARTICULO = environment.host + "/fr/lineaArticulo";
 const URL_CLIENTE_ERP = environment.host + "/fr/clienteErp";
@@ -46,6 +47,7 @@ export class CatalogosComercialesService {
   private _rutas$?: Observable<ICodigoNombre[]>;
   private _clientes = new Map<string, Observable<string | null>>();
   private _articulos = new Map<string, Observable<IArticuloErpCompleto | null>>();
+  private _catalogo$?: Observable<IArticuloErpCompleto[]>;
 
   constructor(
     private _http: HttpClient,
@@ -108,6 +110,27 @@ export class CatalogosComercialesService {
       );
     }
     return this._articulos.get(clave)!;
+  }
+
+  /**
+   * Todo el catálogo de artículos del ERP (GET /fr/articuloErp, todas las páginas), con caché.
+   * El backend no filtra por línea (CLASIFICACION_3): se filtra en pantalla.
+   */
+  todosLosArticulos(): Observable<IArticuloErpCompleto[]> {
+    if (!this._catalogo$) {
+      this._catalogo$ = todasLasPaginas<IArticuloErpCompleto>(this._http, URL_ARTICULO_ERP).pipe(
+        map((filas) =>
+          filas.map((a) => ({
+            ...a,
+            ARTICULO: String(a.ARTICULO).trim(),
+            DESCRIPCION: String(a.DESCRIPCION ?? "").trim(),
+            CLASIFICACION_3: a.CLASIFICACION_3 ? String(a.CLASIFICACION_3).trim() : null,
+          }))
+        ),
+        shareReplay(1)
+      );
+    }
+    return this._catalogo$;
   }
 
   /** Descripción de un código según el alcance (A artículo, L línea, T el mismo texto). */

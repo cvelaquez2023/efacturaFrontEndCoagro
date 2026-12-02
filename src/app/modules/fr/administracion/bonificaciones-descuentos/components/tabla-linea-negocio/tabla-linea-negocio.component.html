@@ -1,0 +1,95 @@
+<div class="tabla-bd">
+  <p class="descripcion">{{ config.descripcion }}</p>
+
+  <div class="lineas-resumen" *ngIf="lineas.length">
+    <div class="linea-chip" *ngFor="let l of lineas">
+      <strong>{{ l.nombre }}</strong>
+      <span>{{ l.clientes.length }} clientes · {{ l.rutas.length }} rutas</span>
+      <span class="codigo">Vendedores: {{ l.vendedores.join(", ") || "ninguno" }}</span>
+    </div>
+  </div>
+
+  <div class="fr-card filtros">
+    <div class="row g-2 align-items-center">
+      <div class="col-6 col-md-3">
+        <mat-form-field appearance="outline">
+          <mat-label>Línea de negocio</mat-label>
+          <mat-select [(ngModel)]="filtroLinea" (selectionChange)="agrupar()">
+            <mat-option value="">Todas</mat-option>
+            <mat-option *ngFor="let l of lineas" [value]="l.codigo">{{ l.nombre }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-3">
+        <mat-form-field appearance="outline">
+          <mat-label>Artículo (código o nombre)</mat-label>
+          <input matInput [(ngModel)]="filtroArticulo" (keyup.enter)="agrupar()" autocomplete="off" />
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-2">
+        <mat-checkbox color="primary" [(ngModel)]="soloVigentes" (change)="agrupar()">Solo vigentes hoy</mat-checkbox>
+      </div>
+      <div class="col-12 col-md acciones">
+        <button mat-raised-button color="warn" type="button" (click)="agrupar()" [disabled]="cargando">
+          <mat-icon>search</mat-icon>Buscar
+        </button>
+        <button mat-stroked-button type="button" (click)="limpiar()">Limpiar</button>
+        <span class="espacio"></span>
+        <button mat-raised-button color="warn" type="button" (click)="abrir()" [disabled]="cargando || !lineas.length">
+          <mat-icon>add</mat-icon>Nuevo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="fr-table-wrap">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Línea de negocio</th>
+          <th>Artículo</th>
+          <th class="centro">Cantidades</th>
+          <th class="centro">Vigencia</th>
+          <th>{{ config.esBonificacion ? "Bonificación" : "Descuento" }}</th>
+          <th class="centro">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let g of grupos">
+          <td>
+            <div class="nombre">{{ g.linea.nombre }}</div>
+            <div class="codigo" [class.incompleto]="g.filas.length < g.linea.clientes.length">
+              {{ g.filas.length }} de {{ g.linea.clientes.length }} clientes
+            </div>
+          </td>
+          <td>
+            <div class="nombre">{{ g.muestra.DESCRIPCION_ARTICULO || g.muestra.ARTICULO }}</div>
+            <div class="codigo">Cód. {{ g.muestra.ARTICULO }}</div>
+          </td>
+          <td class="centro">{{ textoCantidades(g.muestra) }}</td>
+          <td class="centro">
+            <div>{{ g.muestra.FECHA_INICIO | date: "dd/MM/yyyy":"UTC" }} – {{ g.muestra.FECHA_FIN | date: "dd/MM/yyyy":"UTC" }}</div>
+            <span class="estado" [ngClass]="vigencia(g.muestra)">{{ textoVigencia(vigencia(g.muestra)) }}</span>
+          </td>
+          <td>
+            <div class="valor">{{ textoValor(g.muestra) }}</div>
+            <div class="codigo" *ngIf="config.esBonificacion && g.muestra.DESCRIPCION_ARTICULO_BONIF">{{ g.muestra.DESCRIPCION_ARTICULO_BONIF }}</div>
+          </td>
+          <td class="centro acciones-fila">
+            <button mat-icon-button type="button" matTooltip="Editar (todos los clientes del grupo)" (click)="abrir(g)" [disabled]="esBorrando(g)">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button mat-icon-button type="button" color="warn" matTooltip="Eliminar de todos los clientes" (click)="eliminar(g)" [disabled]="esBorrando(g)">
+              <mat-icon>{{ esBorrando(g) ? "hourglass_top" : "delete" }}</mat-icon>
+            </button>
+          </td>
+        </tr>
+        <tr *ngIf="!grupos.length">
+          <td colspan="6" class="vacio">
+            {{ cargando ? "Consultando…" : "No hay registros por línea de negocio. Use «Nuevo» para crear el primero." }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

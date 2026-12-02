@@ -8,8 +8,27 @@
     <div class="seccion">Aplica a</div>
     <div class="row g-2">
       <ng-container *ngFor="let c of cfg.entidad">
-        <div class="col-12" [class.col-md-6]="c.tipo === 'cliente' || c.tipo === 'articulo'" [class.col-md-3]="c.tipo === 'nivel' || c.tipo === 'moneda'">
+        <div class="col-12" [class.col-md-6]="c.tipo === 'cliente' || c.tipo === 'articulo' || c.tipo === 'lineaNegocio'" [class.col-md-3]="c.tipo === 'nivel' || c.tipo === 'moneda'">
           <ng-container [ngSwitch]="c.tipo">
+            <ng-container *ngSwitchCase="'lineaNegocio'">
+              <mat-form-field appearance="outline" *ngIf="esEdicion">
+                <mat-label>{{ c.etiqueta }}</mat-label>
+                <input matInput [value]="data.lineaGrupo || ''" disabled />
+              </mat-form-field>
+              <ng-container *ngIf="!esEdicion">
+                <mat-form-field appearance="outline">
+                  <mat-label>{{ c.etiqueta }}</mat-label>
+                  <mat-select [formControlName]="c.clave">
+                    <mat-option *ngFor="let l of lineasNegocio" [value]="l.codigo">{{ l.nombre }} ({{ l.clientes.length }} clientes)</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <div class="nota" *ngIf="cargandoLineas">Cargando líneas de negocio…</div>
+                <div class="nota" *ngIf="lineaElegida">
+                  Vendedores {{ lineaElegida.vendedores.join(", ") }} · rutas {{ lineaElegida.rutas.join(", ") }}.
+                  Se crea un registro por cada cliente de esas rutas.
+                </div>
+              </ng-container>
+            </ng-container>
             <ng-container *ngSwitchCase="'cliente'">
               <mat-form-field appearance="outline" *ngIf="esEdicion">
                 <mat-label>{{ c.etiqueta }}</mat-label>
@@ -77,6 +96,10 @@
       </ng-container>
     </div>
     <div class="nota" *ngIf="esEdicion">Para cambiar a quién aplica, elimínelo y créelo de nuevo.</div>
+    <div class="nota" *ngIf="esEdicion && data.grupo?.length">Los cambios se aplican a los {{ data.grupo?.length }} clientes de la línea que lo tienen.</div>
+    <div class="nota" *ngIf="cfg.porLineaNegocio && !esEdicion && lineaElegida">
+      Se crearán <strong>{{ totalRegistros }}</strong> registro(s). Los clientes que ya tengan un rango que se cruce se informan al final.
+    </div>
 
     <div class="seccion">Vigencia y cantidades</div>
     <div class="row g-2">
@@ -139,15 +162,15 @@
     </div>
     <div class="error" *ngIf="form.errors?.['porcentaje']">Un descuento en porcentaje no puede pasar de 100.</div>
 
-    <div class="progreso" *ngIf="guardando && porGrupo">
+    <div class="progreso" *ngIf="guardando && (porGrupo || cfg.porLineaNegocio)">
       <mat-progress-bar mode="determinate" [value]="progreso.total ? (progreso.hechos / progreso.total) * 100 : 0"></mat-progress-bar>
       <div class="nota">Creando {{ progreso.hechos }} de {{ progreso.total }}…</div>
     </div>
 
     <div class="resumen-grupo" *ngIf="resumen">
-      <div class="ok"><mat-icon>check_circle</mat-icon> Se crearon {{ resumen.creados }} registro(s).</div>
+      <div class="ok"><mat-icon>check_circle</mat-icon> {{ resumen.creados }} registro(s) {{ resumen.accion || "creado(s)" }}.</div>
       <ng-container *ngIf="resumen.fallidos.length">
-        <div class="fallo"><mat-icon>warning</mat-icon> {{ resumen.fallidos.length }} artículo(s) no se crearon:</div>
+        <div class="fallo"><mat-icon>warning</mat-icon> {{ resumen.fallidos.length }} no se guardaron:</div>
         <ul>
           <li *ngFor="let f of resumen.fallidos"><strong>{{ f.articulo }}</strong> {{ f.descripcion }}: {{ f.error }}</li>
         </ul>
@@ -168,7 +191,7 @@
   <div mat-dialog-actions [align]="'end'" *ngIf="!resumen">
     <button mat-raised-button type="button" mat-dialog-close [disabled]="guardando">Cancelar</button>
     <button mat-raised-button color="warn" type="button" [disabled]="guardando || (porGrupo && !articulosGrupo.length)" (click)="guardar()">
-      {{ guardando ? "Guardando…" : esEdicion ? "Guardar cambios" : porGrupo ? "Crear " + articulosGrupo.length + " registro(s)" : "Guardar" }}
+      {{ guardando ? "Guardando…" : esEdicion ? "Guardar cambios" : cfg.porLineaNegocio ? "Crear " + totalRegistros + " registro(s)" : porGrupo ? "Crear " + articulosGrupo.length + " registro(s)" : "Guardar" }}
     </button>
   </div>
 </div>

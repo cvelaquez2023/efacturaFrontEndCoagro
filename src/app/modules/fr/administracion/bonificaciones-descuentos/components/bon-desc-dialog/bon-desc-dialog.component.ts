@@ -3,7 +3,8 @@ import { AbstractControl, FormBuilder, FormGroup, ValidationErrors, Validators }
 import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
 import { HttpErrorResponse } from "@angular/common/http";
 import { catchError, finalize, map, mergeMap, toArray } from "rxjs/operators";
-import { from, of } from "rxjs";
+import { from, Observable, of } from "rxjs";
+import { IResponse } from "@app/shared/api-models-base-interface";
 import { ArticulosClasificacionService, IArticuloClasif } from "../../articulos-clasificacion.service";
 import { ICodigoNombre } from "../../../condiciones-comerciales-shared/condiciones-comerciales.model";
 import { forkJoin } from "rxjs";
@@ -12,6 +13,10 @@ import { ReportesFrApiService } from "../../../../reportes/shared/reportes-fr-ap
 import { IOpcionBuscable } from "@app/modules/metas/metas-shared/select-buscable/select-buscable.component";
 import { BonDescApiService } from "../../bon-desc-api.service";
 import { ICampoBD, IConfigBD, IFilaBD, llaveDe, MONEDAS, NIVELES_PRECIO } from "../../bon-desc.model";
+import {
+  ILineaNegocioClientes,
+  LineasNegocioClientesService,
+} from "../../../condiciones-comerciales-shared/lineas-negocio-clientes.service";
 
 /** A qué artículos aplica un registro nuevo: uno solo, o todos los de una familia / línea. */
 export type AplicarA = "articulo" | "familia" | "linea";
@@ -20,7 +25,12 @@ export type AplicarA = "articulo" | "familia" | "linea";
 export interface IResumenGrupo {
   creados: number;
   fallidos: { articulo: string; descripcion: string; error: string }[];
+  /** "creado(s)" o "actualizado(s)". */
+  accion?: string;
 }
+
+/** Tope de registros por guardado (clientes de la línea × artículos). */
+const MAX_REGISTROS = 5000;
 
 /** Peticiones simultáneas al crear por familia / línea. */
 const CONCURRENCIA = 4;
@@ -29,6 +39,9 @@ export interface IBonDescDialogData {
   config: IConfigBD;
   /** null = nuevo. */
   fila: IFilaBD | null;
+  /** Pestaña por línea de negocio: todos los registros (uno por cliente) del grupo que se edita. */
+  grupo?: IFilaBD[];
+  lineaGrupo?: string;
 }
 
 const hoyIso = (): string => {
@@ -82,12 +95,17 @@ export class BonDescDialogComponent implements OnInit {
   resumen: IResumenGrupo | null = null;
   private _articulos: IArticuloClasif[] = [];
 
+  /** Pestaña "por línea de negocio": las altas / cambios van a la tabla por cliente (cfg.base). */
+  lineasNegocio: ILineaNegocioClientes[] = [];
+  cargandoLineas = false;
+
   constructor(
     fb: FormBuilder,
     private _clasificacion: ArticulosClasificacionService,
     private _api: BonDescApiService,
     private _clientesRt: ClienteAsocRtApiService,
     private _reportes: ReportesFrApiService,
+    private _lineasSrv: LineasNegocioClientesService,
     private _ref: MatDialogRef<BonDescDialogComponent, boolean>,
     @Inject(MAT_DIALOG_DATA) public data: IBonDescDialogData
   ) {
@@ -106,6 +124,7 @@ export class BonDescDialogComponent implements OnInit {
       let inicial: unknown = actual ?? null;
       if (!f && c.tipo === "moneda") inicial = "D";
       if (!f && c.tipo === "tipoDescuento") inicial = "P";
+      if (f && c.tipo === "lineaNegocio") inicial = data.lineaGrupo ?? null;
       const validadores = [];
       if (c.obligatorio) validadores.push(Validators.required);
       if (c.tipo === "numero" || c.tipo === "porcentaje") validadores.push(Validators.min(0));
@@ -121,6 +140,16 @@ export class BonDescDialogComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    if (this.cfg.porLineaNegocio && !this.esEdicion) {
+      this.cargandoLineas = true;
+      this._lineasSrv.getLineas().subscribe({
+        next: (l) => {
+          this.lineasNegocio = l;
+          this.cargandoLineas = false;
+        },
+        error: () => (this.cargandoLineas = false),
+      });
+    }
     if (!this.esEdicion && this.tieneArticulo) {
       this.cargandoArticulos = true;
       this._clasificacion.getArticulos().subscribe((arts) => {
@@ -150,6 +179,22 @@ export class BonDescDialogComponent implements OnInit {
 
   get tieneArticulo(): boolean {
     return this.cfg.entidad.some((c) => c.clave === "articulo");
+  }
+
+  /** Tabla real a la que se escribe (en "por línea de negocio", la tabla por cliente). */
+  get cfgApi(): IConfigBD {
+    return this.cfg.base ?? this.cfg;
+  }
+
+  get lineaElegida(): ILineaNegocioClientes | undefined {
+    const codigo = this.form.get("lineaNegocio")?.value;
+    return this.lineasNegocio.find((l) => l.codigo === codigo);
+  }
+
+  /** Registros que se crearán: clientes de la línea × artículos. */
+  get totalRegistros(): number {
+    const arts = this.porGrupo ? this.articulosGrupo.length : 1;
+    return this.cfg.porLineaNegocio ? (this.lineaElegida?.clientes.length ?? 0) * arts : this.porGrupo ? arts : 1;
   }
 
   get porGrupo(): boolean {
@@ -226,6 +271,49 @@ export class BonDescDialogComponent implements OnInit {
     });
     if (!this.esEdicion) this.cfg.entidad.forEach((c) => (body[c.clave] = String(v[c.clave] ?? "").trim()));
 
+    if (this.cfg.porLineaNegocio) {
+      delete body["lineaNegocio"];
+      if (this.esEdicion) {
+        const filas = this.data.grupo ?? (this.data.fila ? [this.data.fila] : []);
+        this._ejecutar(
+          filas.map((fila) => ({
+            articulo: String(fila.CLIENTE ?? "").trim(),
+            descripcion: String(fila.NOMBRE_CLIENTE ?? "").trim(),
+            peticion: this._api.actualizar(this.cfgApi, llaveDe(this.cfgApi, fila), body),
+          })),
+          "actualizado(s)"
+        );
+        return;
+      }
+      const linea = this.lineaElegida;
+      if (!linea) {
+        this.errores = ["Elija la línea de negocio."];
+        return;
+      }
+      const articulos = this.porGrupo
+        ? this.articulosGrupo.map((a) => ({ codigo: a.codigo, descripcion: a.descripcion }))
+        : [{ codigo: String(body["articulo"] ?? ""), descripcion: "" }];
+      if (!linea.clientes.length || !articulos.length || !articulos[0].codigo) {
+        this.errores = [!linea.clientes.length ? "La línea no tiene clientes en rutas." : "Elija el artículo."];
+        return;
+      }
+      if (linea.clientes.length * articulos.length > MAX_REGISTROS) {
+        this.errores = [
+          `Serían ${linea.clientes.length * articulos.length} registros (${linea.clientes.length} clientes × ${articulos.length} artículos). Elija un artículo o un grupo más pequeño (máx. ${MAX_REGISTROS}).`,
+        ];
+        return;
+      }
+      const tareas = articulos.flatMap((a) =>
+        linea.clientes.map((cliente) => ({
+          articulo: `${cliente} · ${a.codigo}`,
+          descripcion: a.descripcion,
+          peticion: this._api.crear(this.cfgApi, { ...body, cliente, articulo: a.codigo }),
+        }))
+      );
+      this._ejecutar(tareas, "creado(s)");
+      return;
+    }
+
     if (this.porGrupo) {
       this._guardarPorGrupo(body);
       return;
@@ -290,6 +378,45 @@ export class BonDescDialogComponent implements OnInit {
           .filter((r) => r.error)
           .map((r) => ({ articulo: r.a.codigo, descripcion: r.a.descripcion, error: r.error }));
         this.resumen = { creados: resultados.length - fallidos.length, fallidos };
+      });
+  }
+
+  /** Ejecuta muchas altas / cambios con concurrencia limitada y deja el resumen. */
+  private _ejecutar(
+    tareas: { articulo: string; descripcion: string; peticion: Observable<IResponse<unknown>> }[],
+    accion: string
+  ): void {
+    if (!tareas.length) {
+      this.errores = ["No hay registros que guardar."];
+      return;
+    }
+    this.guardando = true;
+    this.errores = [];
+    this.resumen = null;
+    this.progreso = { hechos: 0, total: tareas.length };
+    const textoError = (e: unknown): string => {
+      const errs = e instanceof HttpErrorResponse ? (e.error as { errors?: string[] } | null)?.errors : null;
+      return errs?.length ? errs.join(", ") : "No se pudo conectar con el servidor";
+    };
+    from(tareas)
+      .pipe(
+        mergeMap(
+          (t) =>
+            t.peticion.pipe(
+              map((r) => ({ t, error: r.success ? "" : (r.errors || []).join(", ") || "No se pudo guardar" })),
+              catchError((e) => of({ t, error: textoError(e) })),
+              finalize(() => this.progreso.hechos++)
+            ),
+          CONCURRENCIA
+        ),
+        toArray(),
+        finalize(() => (this.guardando = false))
+      )
+      .subscribe((resultados) => {
+        const fallidos = resultados
+          .filter((r) => r.error)
+          .map((r) => ({ articulo: r.t.articulo, descripcion: r.t.descripcion, error: r.error }));
+        this.resumen = { creados: resultados.length - fallidos.length, fallidos, accion };
       });
   }
 
