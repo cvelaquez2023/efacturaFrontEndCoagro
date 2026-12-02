@@ -1,8 +1,8 @@
 <div class="fr-page cobros">
   <h2 class="fr-title">Cobros</h2>
   <p class="intro">
-    Pagos de documentos que registran los vendedores con la handheld (recibos de cobro). Solo consulta: el recibo se
-    aplica en el ERP desde el proceso de control.
+    Pagos de documentos que registran los vendedores con la handheld (recibos de cobro). Aquí se pueden imprimir y
+    aprobar; el vendedor ve la aprobación en la app al sincronizar. El recibo se aplica en el ERP desde el proceso de control.
   </p>
 
   <!-- Filtros comunes -->
@@ -113,6 +113,7 @@
               <th>Referencia</th>
               <th class="num">Monto</th>
               <th class="centro">Estado</th>
+              <th class="centro">Aprobación</th>
               <th class="centro">Acciones</th>
             </tr>
           </thead>
@@ -138,7 +139,16 @@
               <td class="centro">
                 <span class="estado" [class.aplicado]="d.DOC_PRO === 'S'">{{ d.DOC_PRO === "S" ? "Aplicado" : "Pendiente" }}</span>
               </td>
+              <td class="centro">
+                <span class="estado" [class.aplicado]="aprobado(d)">{{ aprobado(d) ? "Aprobado" : "Por aprobar" }}</span>
+              </td>
               <td class="centro acciones-fila">
+                <span [matTooltip]="tooltipAprobar(d)">
+                  <button mat-icon-button type="button" color="primary" [disabled]="!aprobacionDisponible || aprobado(d) || aprobando === d.CONSEC_DEP"
+                    (click)="aprobar(d.CONSEC_DEP, d.NUM_DEP)">
+                    <mat-icon>task_alt</mat-icon>
+                  </button>
+                </span>
                 <button mat-icon-button type="button" matTooltip="Ver recibo" (click)="verRecibo(d.CONSEC_DEP)">
                   <mat-icon>visibility</mat-icon>
                 </button>
@@ -149,7 +159,7 @@
               </td>
             </tr>
             <tr *ngIf="!documentos.length">
-              <td colspan="10" class="vacio">{{ cargando ? "Consultando…" : "No hay cobros en ese periodo." }}</td>
+              <td colspan="11" class="vacio">{{ cargando ? "Consultando…" : "No hay cobros en ese periodo." }}</td>
             </tr>
           </tbody>
         </table>
@@ -176,6 +186,7 @@
               <th class="num">Transf.</th>
               <th class="num">Total</th>
               <th class="centro">Estado</th>
+              <th class="centro">Aprobación</th>
               <th class="centro">Acciones</th>
             </tr>
           </thead>
@@ -201,7 +212,17 @@
               <td class="centro">
                 <span class="estado" [class.aplicado]="r.DOC_PRO === 'S'">{{ r.DOC_PRO === "S" ? "Aplicado" : "Pendiente" }}</span>
               </td>
+              <td class="centro">
+                <span class="estado" [class.aplicado]="aprobado(r)">{{ aprobado(r) ? "Aprobado" : "Por aprobar" }}</span>
+                <div class="codigo" *ngIf="aprobado(r) && r.APROBADO_POR">{{ r.APROBADO_POR }}</div>
+              </td>
               <td class="centro acciones-fila">
+                <span [matTooltip]="tooltipAprobar(r)">
+                  <button mat-icon-button type="button" color="primary" [disabled]="!aprobacionDisponible || aprobado(r) || aprobando === r.CONSEC_DEP"
+                    (click)="aprobar(r.CONSEC_DEP, r.NUM_DEP)">
+                    <mat-icon>task_alt</mat-icon>
+                  </button>
+                </span>
                 <button mat-icon-button type="button" matTooltip="Ver detalle" (click)="verRecibo(r.CONSEC_DEP)">
                   <mat-icon>visibility</mat-icon>
                 </button>
@@ -211,7 +232,7 @@
               </td>
             </tr>
             <tr *ngIf="!recibos.length">
-              <td colspan="13" class="vacio">No hay recibos en ese periodo.</td>
+              <td colspan="14" class="vacio">No hay recibos en ese periodo.</td>
             </tr>
           </tbody>
         </table>

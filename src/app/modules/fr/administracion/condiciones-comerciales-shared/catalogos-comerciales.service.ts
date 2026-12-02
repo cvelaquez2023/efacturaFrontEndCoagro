@@ -1,4 +1,5 @@
-import { HttpClient, HttpErrorResponse } from "@angular/common/http";
+import { HttpClient, HttpContext, HttpErrorResponse } from "@angular/common/http";
+import { SIN_AVISO_ERROR } from "@app/interceptors/error-api.interceptor";
 import { Injectable } from "@angular/core";
 import { forkJoin, Observable, of } from "rxjs";
 import { catchError, map, shareReplay } from "rxjs/operators";
@@ -21,6 +22,7 @@ import { todasLasPaginas } from "./paginas";
 const URL_LINEA_ARTICULO = environment.host + "/fr/lineaArticulo";
 const URL_CLIENTE_ERP = environment.host + "/fr/clienteErp";
 const URL_ARTICULO_ERP = environment.host + "/fr/articuloErp";
+const URL_TIPO_CLIENTE = environment.host + "/fr/tipoCliente";
 
 /** Fila de GET /fr/articuloErp (el backend devuelve más campos que la interfaz de Carga de Artículos). */
 export interface IArticuloErpCompleto {
@@ -48,6 +50,7 @@ export class CatalogosComercialesService {
   private _clientes = new Map<string, Observable<string | null>>();
   private _articulos = new Map<string, Observable<IArticuloErpCompleto | null>>();
   private _catalogo$?: Observable<IArticuloErpCompleto[]>;
+  private _tipos$?: Observable<ICodigoNombre[]>;
 
   constructor(
     private _http: HttpClient,
@@ -145,8 +148,26 @@ export class CatalogosComercialesService {
     return of(v);
   }
 
+  /** Tipos de cliente (GET /fr/tipoCliente, catálogo alFAC_TIPO_CLI). Si el servidor no lo tiene, copia fija. */
   getTiposCliente(): Observable<ICodigoNombre[]> {
-    return of(TIPOS_CLIENTE_MOCK);
+    if (!this._tipos$) {
+      this._tipos$ = this._http
+        .get<IResponse<{ CODIGO: string; DESCRIPCION: string }[]>>(URL_TIPO_CLIENTE, {
+          params: { page: 1, limit: 100 },
+          context: new HttpContext().set(SIN_AVISO_ERROR, true),
+        })
+        .pipe(
+        map((r) => (r.success ? r.result || [] : [])),
+        map((filas) =>
+          filas.length
+            ? filas.map((t) => ({ codigo: String(t.CODIGO).trim(), nombre: String(t.DESCRIPCION ?? "").trim() }))
+            : TIPOS_CLIENTE_MOCK
+        ),
+        catchError(() => of(TIPOS_CLIENTE_MOCK)),
+        shareReplay(1)
+      );
+    }
+    return this._tipos$;
   }
 
   getRutas(): Observable<ICodigoNombre[]> {

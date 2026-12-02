@@ -22,6 +22,10 @@ export const TIEMPO_ESPERA_HTTP = new HttpContextToken<number>(() => REQUEST_TIM
  *  cargador de pantalla completa: `new HttpContext().set(SIN_CARGADOR, true)`. */
 export const SIN_CARGADOR = new HttpContextToken<boolean>(() => false);
 
+/** Peticiones opcionales que tienen su propio plan B (p. ej. un catálogo que el servidor aún no tiene):
+ *  si fallan no se muestra el aviso rojo. `new HttpContext().set(SIN_AVISO_ERROR, true)`. */
+export const SIN_AVISO_ERROR = new HttpContextToken<boolean>(() => false);
+
 /** Espera antes de quitar el cargador: si en ese tiempo sale otra petición (paginación, catálogos
  *  en cadena) el cargador sigue visible en vez de apagarse y volver a encenderse. */
 const ESPERA_CIERRE_CARGADOR_MS = 250;
@@ -49,7 +53,9 @@ export class ErrorApiInterceptor implements HttpInterceptor {
       finalize(() => {
         if (conCargador) this._cerrarCargador();
       }),
-      catchError((error: unknown) => this._errorHandler(error))
+      catchError((error: unknown) =>
+        request.context.get(SIN_AVISO_ERROR) ? throwError(() => error) : this._errorHandler(error)
+      )
     );
   }
   private _abrirCargador(): void {

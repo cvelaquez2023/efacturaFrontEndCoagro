@@ -44,6 +44,8 @@ export class CobrosPageComponent implements OnInit {
 
   cargando = false;
   pdfAbriendo: number | null = null;
+  readonly aprobacionDisponible = CobrosApiService.APROBACION_DISPONIBLE;
+  aprobando: number | null = null;
 
   constructor(
     private _api: CobrosApiService,
@@ -133,6 +135,47 @@ export class CobrosPageComponent implements OnInit {
   pdf(consecDep: number, numDoc?: string): void {
     this.pdfAbriendo = consecDep;
     abrirPdfCobro(this._api, this._snotify, consecDep, numDoc, () => (this.pdfAbriendo = null));
+  }
+
+  aprobado(r: { APROBADO?: string | null }): boolean {
+    return String(r.APROBADO ?? "").trim() === "S";
+  }
+
+  tooltipAprobar(r: { APROBADO?: string | null }): string {
+    if (!this.aprobacionDisponible) return "Falta en el backend el endpoint para aprobar";
+    return this.aprobado(r) ? "Ya está aprobado" : "Aprobar recibo";
+  }
+
+  /** Aprueba el recibo completo (todos sus documentos). El vendedor ve el cambio al sincronizar. */
+  aprobar(consecDep: number, numDep: string): void {
+    if (!this.aprobacionDisponible) return;
+    this._snotify.confirm(`¿Aprobar el recibo ${numDep}? Se aprueban todos sus documentos y el vendedor lo verá al sincronizar.`, {
+      position: SnotifyPosition.rightTop,
+      timeout: 0,
+      closeOnClick: false,
+      buttons: [
+        {
+          text: "SI, APROBAR",
+          bold: true,
+          action: (toast) => {
+            this._snotify.remove(toast.id);
+            this.aprobando = consecDep;
+            this._api
+              .aprobar(consecDep)
+              .pipe(finalize(() => (this.aprobando = null)))
+              .subscribe({
+                next: (r) => {
+                  if (!r.success) return this._error((r.errors || []).join(", ") || "No se pudo aprobar");
+                  this._snotify.success(`Recibo ${numDep} aprobado`, { position: SnotifyPosition.rightTop });
+                  this.buscar();
+                },
+                error: () => this._error("No se pudo aprobar el recibo"),
+              });
+          },
+        },
+        { text: "CANCELAR", action: (toast) => this._snotify.remove(toast.id) },
+      ],
+    });
   }
 
   totalRecibo(r: IRecibo): number {

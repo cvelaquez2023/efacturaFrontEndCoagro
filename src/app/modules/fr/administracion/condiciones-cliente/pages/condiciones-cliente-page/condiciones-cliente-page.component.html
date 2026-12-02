@@ -32,18 +32,36 @@
   <!-- ============================================================ AGREGAR / EDITAR -->
   <mat-tab>
     <ng-template mat-tab-label>
-      <mat-icon class="icono-tab">{{ editandoId !== null ? "edit" : "add_circle" }}</mat-icon>
-      {{ editandoId !== null ? "Editar condición" : "Agregar condición" }}
+      <mat-icon class="icono-tab">{{ enEdicion ? "edit" : "add_circle" }}</mat-icon>
+      {{ enEdicion ? "Editar condición" : "Agregar condición" }}
     </ng-template>
 
-    <mat-card class="form-card mt-3" [class.editando]="editandoId !== null">
-      <div class="seccion-titulo mb-2" *ngIf="editandoId !== null">
-        Editando: {{ editando ? describir(editando) : "" }}
+    <mat-card class="form-card mt-3" [class.editando]="enEdicion">
+      <div class="seccion-titulo mb-2" *ngIf="enEdicion">
+        Editando: {{ textoEdicion }}
       </div>
 
       <form [formGroup]="form" (ngSubmit)="guardar()">
         <div class="row g-3">
           <div class="col-12">
+            <mat-button-toggle-group formControlName="para" aria-label="Para" class="para-toggle">
+              <mat-button-toggle value="C"><mat-icon>person</mat-icon> Un cliente</mat-button-toggle>
+              <mat-button-toggle value="K"><mat-icon>groups</mat-icon> Tipo de cliente</mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+
+          <div class="col-12" *ngIf="para === 'K'">
+            <mat-form-field appearance="outline" class="campo">
+              <mat-label>Tipo de cliente</mat-label>
+              <mat-select formControlName="tipoCliente" required>
+                <mat-option *ngFor="let t of tiposCliente" [value]="t.codigo">{{ t.nombre }} <small class="text-muted">({{ t.codigo }})</small></mat-option>
+              </mat-select>
+              <mat-hint>Aplica a todos los clientes que tengan este tipo. Se guarda como promoción por tipo.</mat-hint>
+              <mat-error>Elija el tipo de cliente</mat-error>
+            </mat-form-field>
+          </div>
+
+          <div class="col-12" [hidden]="para === 'K'">
             <app-buscador-erp
               #buscadorCliente
               tipo="cliente"
@@ -177,7 +195,7 @@
               <div class="productos-resumen" *ngIf="articulosAlcance.length">
                 {{ seleccionados.length }} de {{ articulosAlcance.length }} marcados ·
                 <ng-container *ngIf="todosMarcados">se guarda una condición para toda la {{ alcance === "L" ? "línea" : "familia" }}</ng-container>
-                <ng-container *ngIf="!todosMarcados">se guardará una condición por cada producto marcado</ng-container>
+                <ng-container *ngIf="!todosMarcados">{{ para === "K" ? "la condición aplicará solo a los productos marcados" : "se guardará una condición por cada producto marcado" }}</ng-container>
               </div>
             </div>
             <div class="d-flex gap-2 align-items-center flex-wrap" *ngIf="articulosAlcance.length">
@@ -230,19 +248,21 @@
 
         <div class="botones mt-2">
           <button mat-raised-button color="primary" type="submit" [disabled]="guardando || cargandoArticulos">
-            <mat-icon>{{ editandoId !== null ? "save" : "add" }}</mat-icon>
+            <mat-icon>{{ enEdicion ? "save" : "add" }}</mat-icon>
             {{
               guardando
                 ? "Guardando…"
+                : alcance !== "A" && articulosAlcance.length && !todosMarcados && para === "K"
+                ? (enEdicion ? "Guardar cambios" : "Agregar condición") + " (" + seleccionados.length + " productos)"
                 : alcance !== "A" && articulosAlcance.length && !todosMarcados
-                ? (editandoId !== null ? "Reemplazar por " : "Agregar ") + seleccionados.length + " condición(es) por artículo"
-                : editandoId !== null
+                ? (enEdicion ? "Reemplazar por " : "Agregar ") + seleccionados.length + " condición(es) por artículo"
+                : enEdicion
                 ? "Guardar cambios"
                 : "Agregar condición"
             }}
           </button>
           <button mat-stroked-button type="button" (click)="cancelar()">
-            {{ editandoId !== null ? "Cancelar edición" : "Limpiar" }}
+            {{ enEdicion ? "Cancelar edición" : "Limpiar" }}
           </button>
         </div>
       </form>
@@ -253,7 +273,7 @@
   <mat-tab>
     <ng-template mat-tab-label>
       <mat-icon class="icono-tab">list_alt</mat-icon>
-      Condiciones creadas ({{ todas.length }})
+      Condiciones creadas ({{ todas.length + promosTipo.length }})
     </ng-template>
 
     <div class="fr-card fr-toolbar filtros mt-3">
@@ -281,6 +301,31 @@
         </div>
       </div>
     </div>
+
+    <ng-container *ngIf="gruposTipo.length">
+      <div class="resumen-lista">Por tipo de cliente · {{ totalTipoFiltradas }} condición(es)</div>
+      <div class="tarjeta-cliente tarjeta-tipo" *ngFor="let g of gruposTipo">
+        <div class="tarjeta-encabezado">
+          <mat-icon class="icono-grupo">groups</mat-icon> Tipo de cliente: <span class="cod">{{ g.nombre }}</span> ({{ g.tipo }})
+        </div>
+        <div class="condicion" *ngFor="let p of g.promos" [class.apagada]="p.ESTADO === 'VENCIDA' || p.ESTADO === 'INACTIVA'"
+          [class.en-edicion]="editandoPromo?.ID === p.ID">
+          <div class="condicion-texto">
+            {{ describirPromo(p) }}
+            <span class="estado {{ p.ESTADO }}">{{ nombreEstado[p.ESTADO] }}</span>
+          </div>
+          <div class="condicion-acciones">
+            <button mat-icon-button type="button" color="primary" (click)="editarPromo(p)" matTooltip="Editar" aria-label="Editar">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button mat-icon-button type="button" (click)="alternarPromo(p)" [matTooltip]="p.ACTIVA === 'S' ? 'Desactivar' : 'Activar'">
+              <mat-icon>{{ p.ACTIVA === "S" ? "toggle_on" : "toggle_off" }}</mat-icon>
+            </button>
+            <button mat-stroked-button color="warn" type="button" class="btn-quitar" (click)="quitarPromo(p)">Quitar</button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
 
     <div class="resumen-lista">
       {{ grupos.length }} cliente(s) · {{ totalFiltradas }} condición(es)
@@ -333,7 +378,7 @@
       </div>
     </div>
 
-    <div class="vacio" *ngIf="!cargando && grupos.length === 0">
+    <div class="vacio" *ngIf="!cargando && grupos.length === 0 && gruposTipo.length === 0">
       No hay condiciones que coincidan con los filtros.
     </div>
   </mat-tab>

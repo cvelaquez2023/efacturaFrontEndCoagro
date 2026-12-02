@@ -14,10 +14,18 @@ import {
   totalNotaCredito,
 } from "../../model/nota-credito-model-interface";
 import { NotaCreditoApiService } from "../../service/nota-credito-api.service";
+import { abrirPdfNotaCredito } from "../../pdf-nota-credito";
+
+/** Primer día del mes actual y hoy: rango con que abre la pantalla (igual que Cobros). */
+const rangoMesActual = (): { desde: Date; hasta: Date } => {
+  const hoy = new Date();
+  return { desde: new Date(hoy.getFullYear(), hoy.getMonth(), 1), hasta: new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) };
+};
 
 /**
- * Documentos → Devoluciones: consulta de las notas de crédito que emiten las handhelds
- * (GET /fr/notaCredito). Solo lectura: no se crean ni editan desde la web.
+ * Documentos → Devoluciones: notas de crédito que emiten las handhelds (GET /fr/notaCredito).
+ * Abre filtrada del día 1 del mes a hoy. Cada nota se puede imprimir (PDF armado en la web) y
+ * aprobar (cuando el backend tenga el endpoint: NotaCreditoApiService.APROBACION_DISPONIBLE).
  */
 @Component({
   selector: "app-devoluciones-page",
@@ -45,18 +53,22 @@ export class DevolucionesPageComponent implements OnInit, OnDestroy {
     "iva",
     "total",
     "estado",
+    "aprobacion",
     "acciones",
   ];
   readonly estados = ESTADOS_NC;
   readonly total = totalNotaCredito;
   readonly fecha = fechaLocal;
+  readonly aprobacionDisponible = NotaCreditoApiService.APROBACION_DISPONIBLE;
+  /** NUM_DEV de la nota que se está imprimiendo o aprobando. */
+  ocupada = "";
 
   filtros = this._fb.group({
     ruta: [""],
     notaCredito: [""],
     referencia: [""],
-    desde: [null as Date | null],
-    hasta: [null as Date | null],
+    desde: [rangoMesActual().desde as Date | null],
+    hasta: [rangoMesActual().hasta as Date | null],
   });
   /** Cliente elegido en el buscador del ERP (código). */
   cliente = "";
@@ -102,7 +114,7 @@ export class DevolucionesPageComponent implements OnInit, OnDestroy {
   }
 
   limpiar(): void {
-    this.filtros.reset({ ruta: "", notaCredito: "", referencia: "", desde: null, hasta: null });
+    this.filtros.reset({ ruta: "", notaCredito: "", referencia: "", ...rangoMesActual() });
     this.elegirCliente(null);
     this.buscar();
   }
@@ -137,6 +149,60 @@ export class DevolucionesPageComponent implements OnInit, OnDestroy {
       maxWidth: "96vw",
       data: n,
       autoFocus: false,
+    });
+  }
+
+  /** PDF de la nota de crédito (encabezado + líneas), para imprimir. */
+  imprimir(n: INotaCredito): void {
+    const ventana = window.open("", "_blank");
+    this.ocupada = n.NUM_DEV;
+    this._api.detalle(n).subscribe((r) => {
+      this.ocupada = "";
+      if (!r.success || !r.result) {
+        ventana?.close();
+        this._snotify.error(r.errors?.join(", ") || "No se pudo consultar la nota de crédito", { position: SnotifyPosition.rightTop });
+        return;
+      }
+      abrirPdfNotaCredito(r.result, this.nombreRuta(n), ventana);
+    });
+  }
+
+  aprobada(n: INotaCredito): boolean {
+    return String(n.APROBADO ?? "").trim() === "S";
+  }
+
+  aprobar(n: INotaCredito): void {
+    if (!this.aprobacionDisponible || this.aprobada(n)) return;
+    this._snotify.confirm(`¿Aprobar la nota de crédito ${n.NUM_DEV} de ${n.CLIENTE_NOMBRE || n.COD_CLT}? El vendedor verá el cambio al sincronizar.`, {
+      position: SnotifyPosition.rightTop,
+      timeout: 0,
+      closeOnClick: false,
+      buttons: [
+        {
+          text: "SI, APROBAR",
+          bold: true,
+          action: (toast) => {
+            this._snotify.remove(toast.id);
+            this.ocupada = n.NUM_DEV;
+            this._api.aprobar(n).subscribe({
+              next: (r) => {
+                this.ocupada = "";
+                if (!r.success) {
+                  this._snotify.error(r.errors?.join(", ") || "No se pudo aprobar", { position: SnotifyPosition.rightTop });
+                  return;
+                }
+                this._snotify.success(`Nota de crédito ${n.NUM_DEV} aprobada`, { position: SnotifyPosition.rightTop });
+                this.consultar();
+              },
+              error: () => {
+                this.ocupada = "";
+                this._snotify.error("No se pudo aprobar la nota de crédito", { position: SnotifyPosition.rightTop });
+              },
+            });
+          },
+        },
+        { text: "CANCELAR", action: (toast) => this._snotify.remove(toast.id) },
+      ],
     });
   }
 

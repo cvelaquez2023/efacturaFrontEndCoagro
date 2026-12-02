@@ -15,6 +15,7 @@ import {
 import {
   ALCANCES,
   Alcance,
+  describirAlcance,
   describirCondicion,
   ESTADOS,
   EstadoRegla,
@@ -22,9 +23,23 @@ import {
   ICodigoNombre,
   ICondicionCliente,
   ICondicionClienteBody,
+  IPromocion,
+  IPromocionBody,
   NOMBRE_ESTADO,
 } from "../../../condiciones-comerciales-shared/condiciones-comerciales.model";
 import { CondicionClienteApiService } from "../../service/condicion-cliente-api.service";
+import { PromocionApiService } from "../../../promociones/service/promocion-api.service";
+
+/** Marca de las promociones que se crean desde aquí como "condición por tipo de cliente". */
+const MARCA_TIPO = "Condición especial por tipo de cliente";
+/** Las promociones exigen fecha fin: "sin vencimiento" se guarda así. */
+const SIN_VENCIMIENTO = "2099-12-31";
+
+interface IGrupoTipo {
+  tipo: string;
+  nombre: string;
+  promos: IPromocion[];
+}
 
 interface IGrupoCliente {
   cliente: string;
@@ -57,6 +72,7 @@ const fechasEnOrden = (grupo: AbstractControl): ValidationErrors | null => {
 };
 
 const CONCURRENCIA = 4;
+type Para = "C" | "K";
 const TAB_AGREGAR = 0;
 const TAB_CREADAS = 1;
 
@@ -68,6 +84,10 @@ const TAB_CREADAS = 1;
  * Si se dejan todos, se guarda UNA condición por línea/texto; si se desmarcan algunos, se guarda
  * una condición por artículo para cada producto marcado (el backend solo entiende A, L o T).
  * El precio especial sin IVA solo va con artículo.
+ *
+ * "Para: Tipo de cliente": FR_CONDICION_CLIENTE no acepta tipos, así que se guarda como una promoción
+ * (FR_PROMOCION, DESTINO K) con la descripción MARCA_TIPO; el backend la aplica en el precio
+ * (CLIENTE_CIA.TIPO_CLI del cliente) y la envía a la app. No se listan productos.
  */
 @Component({
   selector: "app-condiciones-cliente-page",
@@ -83,7 +103,8 @@ export class CondicionesClientePageComponent implements OnInit {
     private _snotify: SnotifyService,
     private _api: CondicionClienteApiService,
     private _catalogos: CatalogosComercialesService,
-    private _dialog: MatDialog
+    private _dialog: MatDialog,
+    private _promos: PromocionApiService
   ) {}
 
   readonly modoPrueba = !CondicionClienteApiService.BACKEND_DISPONIBLE;
@@ -97,6 +118,11 @@ export class CondicionesClientePageComponent implements OnInit {
   lineas: ICodigoNombre[] = [];
   /** Condición que se está editando (null = nueva). */
   editando: ICondicionCliente | null = null;
+  /** Condición por tipo de cliente (promoción) que se está editando. */
+  editandoPromo: IPromocion | null = null;
+  tiposCliente: ICodigoNombre[] = [];
+  promosTipo: IPromocion[] = [];
+  gruposTipo: IGrupoTipo[] = [];
   guardando = false;
   progreso = { hechos: 0, total: 0 };
   cargando = false;
@@ -107,6 +133,8 @@ export class CondicionesClientePageComponent implements OnInit {
 
   /** Productos de la línea / texto elegido. */
   articulosAlcance: IArticuloSel[] = [];
+  /** Al editar una condición por tipo con solo algunos productos: los que deben quedar marcados. */
+  private _preseleccion: Set<string> | null = null;
   cargandoArticulos = false;
   filtroProductos = "";
 
@@ -121,9 +149,23 @@ export class CondicionesClientePageComponent implements OnInit {
     return this.editando?.ID ?? null;
   }
 
+  get enEdicion(): boolean {
+    return this.editando != null || this.editandoPromo != null;
+  }
+
+  get textoEdicion(): string {
+    return this.editando ? describirCondicion(this.editando) : this.editandoPromo ? this.describirPromo(this.editandoPromo) : "";
+  }
+
+  get para(): Para {
+    return this.form.get("para")!.value;
+  }
+
   ngOnInit(): void {
     this.form = this._fb.group(
       {
+        para: ["C" as Para],
+        tipoCliente: [""],
         cliente: ["", Validators.required],
         clienteNombre: [""],
         alcance: ["L" as Alcance, Validators.required],
@@ -150,7 +192,12 @@ export class CondicionesClientePageComponent implements OnInit {
       .get("valor")!
       .valueChanges.pipe(debounceTime(350))
       .subscribe(() => this._cargarArticulosAlcance());
+    this.form.get("para")!.valueChanges.subscribe(() => this._ajustarPara());
     this._catalogos.getLineas().subscribe((l) => (this.lineas = l));
+    this._catalogos.getTiposCliente().subscribe((t) => {
+      this.tiposCliente = t;
+      this.aplicarFiltros();
+    });
     this.cargar();
   }
 
@@ -168,6 +215,22 @@ export class CondicionesClientePageComponent implements OnInit {
       control.disable({ emitEvent: false });
     }
     this.form.updateValueAndValidity({ emitEvent: false });
+  }
+
+  /** Cliente o tipo de cliente: cambia qué campo es obligatorio. Con tipo no se listan productos. */
+  private _ajustarPara(): void {
+    const porTipo = this.para === "K";
+    const cliente = this.form.get("cliente")!;
+    const tipo = this.form.get("tipoCliente")!;
+    cliente.setValidators(porTipo ? null : Validators.required);
+    tipo.setValidators(porTipo ? Validators.required : null);
+    cliente.updateValueAndValidity({ emitEvent: false });
+    tipo.updateValueAndValidity({ emitEvent: false });
+    this._cargarArticulosAlcance();
+  }
+
+  nombreTipo(codigo: string): string {
+    return this.tiposCliente.find((t) => t.codigo === String(codigo).trim())?.nombre || String(codigo).trim();
   }
 
   // ------------------------------------------------------------ productos de la línea / texto
@@ -193,7 +256,8 @@ export class CondicionesClientePageComponent implements OnInit {
                 : a.DESCRIPCION.toUpperCase().includes(valor)
             )
             .sort((a, b) => a.DESCRIPCION.localeCompare(b.DESCRIPCION))
-            .map((a) => ({ codigo: a.ARTICULO, nombre: a.DESCRIPCION, sel: true }));
+            .map((a) => ({ codigo: a.ARTICULO, nombre: a.DESCRIPCION, sel: !this._preseleccion || this._preseleccion.has(a.ARTICULO) }));
+          this._preseleccion = null;
           this.filtroProductos = "";
         },
         error: (e: unknown) => this._error(mensajeErrorComercial(e, "No se pudieron cargar los productos")),
@@ -227,6 +291,13 @@ export class CondicionesClientePageComponent implements OnInit {
   // ------------------------------------------------------------ lista
 
   cargar(): void {
+    this._promos.getPromociones({}).subscribe({
+      next: (ps) => {
+        this.promosTipo = ps.filter((p) => p.DESTINO === "K" && (p.DESCRIPCION || "").trim() === MARCA_TIPO);
+        this.aplicarFiltros();
+      },
+      error: () => undefined,
+    });
     this.cargando = true;
     this._api.getCondiciones({ fecha: hoyIso() }).subscribe({
       next: (filas) => {
@@ -269,6 +340,21 @@ export class CondicionesClientePageComponent implements OnInit {
       porCliente.set(c.CLIENTE, g);
     });
     this.grupos = Array.from(porCliente.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
+
+    // Por tipo de cliente (promociones marcadas), agrupadas por tipo.
+    const porTipo = new Map<string, IGrupoTipo>();
+    this.promosTipo
+      .filter((p) => !this.filtroEstado || p.ESTADO === this.filtroEstado)
+      .filter((p) => !q || [this.describirPromo(p), ...p.destinos.map((d) => this.nombreTipo(d.VALOR))].some((s) => s.toUpperCase().includes(q)))
+      .forEach((p) =>
+        p.destinos.forEach((d) => {
+          const tipo = String(d.VALOR).trim();
+          const g = porTipo.get(tipo) ?? { tipo, nombre: this.nombreTipo(tipo), promos: [] };
+          g.promos.push(p);
+          porTipo.set(tipo, g);
+        })
+      );
+    this.gruposTipo = Array.from(porTipo.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
     // Dentro del cliente: líneas, luego textos, luego artículos; y por nombre.
     const orden: Record<string, number> = { L: 0, T: 1, A: 2 };
     this.grupos.forEach((g) =>
@@ -283,6 +369,28 @@ export class CondicionesClientePageComponent implements OnInit {
 
   get totalFiltradas(): number {
     return this.grupos.reduce((t, g) => t + g.condiciones.length, 0);
+  }
+
+  get totalTipoFiltradas(): number {
+    return this.gruposTipo.reduce((t, g) => t + g.promos.length, 0);
+  }
+
+  /** Texto de una condición por tipo (promoción de un solo producto). */
+  describirPromo(p: IPromocion): string {
+    const prod = p.productos[0];
+    if (!prod) return p.TITULO;
+    const alcanceTexto =
+      p.productos.length > 1
+        ? p.TITULO.split(" · ").slice(1).join(" · ") || `${p.productos.length} productos`
+        : describirAlcance(prod.ALCANCE, prod.VALOR, prod.VALOR_DESCRIPCION);
+    let texto = `${alcanceTexto}: `;
+    texto += prod.DESCUENTO != null ? `hasta ${prod.DESCUENTO} %` : `precio especial $${Number(prod.PRECIO_ESPECIAL).toFixed(2)} sin IVA`;
+    if (prod.CANTIDAD_MIN) texto += ` · a partir de ${prod.CANTIDAD_MIN} u.`;
+    if (p.FECHA_FIN && p.FECHA_FIN.slice(0, 10) !== SIN_VENCIMIENTO) {
+      const [a, m, d] = p.FECHA_FIN.slice(0, 10).split("-");
+      texto += ` · vigente hasta ${d}/${m}/${a}`;
+    }
+    return texto;
   }
 
   // ------------------------------------------------------------ formulario
@@ -338,8 +446,17 @@ export class CondicionesClientePageComponent implements OnInit {
     if (body.alcance !== "A") {
       if (this.cargandoArticulos) return this._aviso("Espere a que carguen los productos");
       if (!this.articulosAlcance.length) return this._aviso("La línea o el texto no tiene productos");
+      if (!this.seleccionados.length) return this._aviso("Marque al menos un producto");
+    }
+
+    if (f.para === "K") {
+      const parcial = body.alcance !== "A" && this.seleccionados.length < this.articulosAlcance.length;
+      this._guardarPorTipo(body, f.tipoCliente, f.valorDescripcion, parcial ? this.seleccionados : null);
+      return;
+    }
+
+    if (body.alcance !== "A") {
       const marcados = this.seleccionados;
-      if (!marcados.length) return this._aviso("Marque al menos un producto");
       if (marcados.length < this.articulosAlcance.length) {
         this._guardarPorArticulo(body, marcados);
         return;
@@ -432,8 +549,53 @@ export class CondicionesClientePageComponent implements OnInit {
       });
   }
 
+  /** Condición por tipo de cliente: se guarda como promoción (DESTINO K) marcada con MARCA_TIPO. */
+  /**
+   * `marcados`: solo algunos productos de la línea / texto. La promoción admite varios productos, así
+   * que se guarda UNA promoción con un producto por artículo marcado (en vez de toda la línea).
+   */
+  private _guardarPorTipo(
+    c: ICondicionClienteBody,
+    tipo: string,
+    valorDescripcion: string,
+    marcados: IArticuloSel[] | null
+  ): void {
+    const nombreValor =
+      c.alcance === "A" ? valorDescripcion || c.valor : c.alcance === "L" ? this.nombreValor : c.valor.toUpperCase();
+    const regla = { cantidadMin: c.cantidadMin, descuento: c.descuentoMax, precioEspecial: c.precioEspecial };
+    const productos = marcados
+      ? marcados.map((a) => ({ alcance: "A" as Alcance, valor: a.codigo, valorDescripcion: a.nombre, ...regla }))
+      : [{ alcance: c.alcance, valor: c.alcance === "T" ? c.valor.toUpperCase() : c.valor, valorDescripcion: nombreValor, ...regla }];
+    const sufijo = marcados ? ` (${marcados.length} de ${this.articulosAlcance.length} productos)` : "";
+    const body: IPromocionBody = {
+      titulo: `${this.nombreTipo(tipo)} · ${nombreValor}${sufijo}`.slice(0, 100),
+      descripcion: MARCA_TIPO,
+      tipo: c.precioEspecial != null ? "P" : "D",
+      fechaInicio: c.fechaInicio,
+      fechaFin: c.fechaFin || SIN_VENCIMIENTO,
+      destino: "K",
+      bonificados: [],
+      activa: c.activa,
+      productos,
+      destinos: [{ tipo: "K", valor: tipo, descripcion: this.nombreTipo(tipo) }],
+    };
+    const llamada = this.editandoPromo ? this._promos.updatePromocion(this.editandoPromo.ID, body) : this._promos.createPromocion(body);
+    this.guardando = true;
+    llamada.pipe(finalize(() => (this.guardando = false))).subscribe({
+      next: (r) => {
+        if (!r.success) return this._error(r.errors?.join(". ") || "No se pudo guardar");
+        this._snotify.success(
+          this.editandoPromo ? "Condición por tipo actualizada" : `Condición agregada para ${this.nombreTipo(tipo)}`,
+          { position: SnotifyPosition.rightTop }
+        );
+        this._despuesDeGuardar();
+      },
+      error: (e: unknown) => this._error(mensajeErrorComercial(e, "No se pudo guardar la condición")),
+    });
+  }
+
   private _despuesDeGuardar(): void {
-    const eraEdicion = this.editando != null;
+    const eraEdicion = this.enEdicion;
     this.cancelar();
     this.cargar();
     if (eraEdicion) this.tab = TAB_CREADAS;
@@ -441,11 +603,13 @@ export class CondicionesClientePageComponent implements OnInit {
 
   editar(c: ICondicionCliente): void {
     this.editando = c;
+    this.editandoPromo = null;
     this.tab = TAB_AGREGAR;
     this.form.patchValue(
-      { cliente: c.CLIENTE, clienteNombre: c.CLIENTE_NOMBRE, alcance: c.ALCANCE },
+      { para: "C", tipoCliente: "", cliente: c.CLIENTE, clienteNombre: c.CLIENTE_NOMBRE, alcance: c.ALCANCE },
       { emitEvent: false }
     );
+    this._ajustarPara();
     this._ajustarPrecioEspecial();
     this.form.patchValue({
       valor: c.VALOR,
@@ -465,10 +629,79 @@ export class CondicionesClientePageComponent implements OnInit {
     });
   }
 
+  editarPromo(p: IPromocion): void {
+    const prod = p.productos[0];
+    if (!prod) return;
+    if (p.productos.length > 1) {
+      // Guardada con solo algunos productos: se abre como su línea, con esos productos marcados.
+      this._catalogos.todosLosArticulos().subscribe((arts) => {
+        const linea = arts.find((a) => a.ARTICULO === String(prod.VALOR).trim())?.CLASIFICACION_3 || "";
+        this._preseleccion = new Set(p.productos.map((x) => String(x.VALOR).trim()));
+        this._editarPromoComo(p, { ...prod, ALCANCE: "L", VALOR: linea, VALOR_DESCRIPCION: "" });
+      });
+      return;
+    }
+    this._editarPromoComo(p, prod);
+  }
+
+  private _editarPromoComo(p: IPromocion, prod: IPromocion["productos"][number]): void {
+    this.editando = null;
+    this.editandoPromo = p;
+    this.tab = TAB_AGREGAR;
+    this.form.patchValue(
+      // valor se vacía aquí para que _ajustarPara no cargue la lista con el valor anterior.
+      { para: "K", tipoCliente: String(p.destinos[0]?.VALOR ?? "").trim(), cliente: "", clienteNombre: "", alcance: prod.ALCANCE, valor: "" },
+      { emitEvent: false }
+    );
+    this._ajustarPara();
+    this._ajustarPrecioEspecial();
+    const fin = p.FECHA_FIN ? p.FECHA_FIN.slice(0, 10) : null;
+    this.form.patchValue({
+      valor: prod.VALOR,
+      valorDescripcion: prod.VALOR_DESCRIPCION,
+      descuentoMax: prod.DESCUENTO,
+      precioEspecial: prod.ALCANCE === "A" ? prod.PRECIO_ESPECIAL : null,
+      cantidadMin: prod.CANTIDAD_MIN,
+      fechaInicio: p.FECHA_INICIO.slice(0, 10),
+      fechaFin: fin === SIN_VENCIMIENTO ? null : fin,
+      notas: "",
+      activa: p.ACTIVA === "S",
+    });
+    setTimeout(() => this.buscadorArticulo?.fijarTexto(prod.ALCANCE === "A" ? `${prod.VALOR} - ${prod.VALOR_DESCRIPCION}` : ""));
+  }
+
+  quitarPromo(p: IPromocion): void {
+    this._confirmar(`¿Quitar "${this.describirPromo(p)}" para ${p.destinos.map((d) => this.nombreTipo(d.VALOR)).join(", ")}?`, () =>
+      this._promos.deletePromocion(p.ID).subscribe({
+        next: (r) => {
+          if (!r.success) return this._error(r.errors?.join(". ") || "No se pudo quitar");
+          this._snotify.info("Condición quitada", { position: SnotifyPosition.rightTop });
+          if (this.editandoPromo?.ID === p.ID) this.cancelar();
+          this.cargar();
+        },
+        error: (e: unknown) => this._error(mensajeErrorComercial(e, "No se pudo quitar")),
+      })
+    );
+  }
+
+  alternarPromo(p: IPromocion): void {
+    const body = { ...PromocionApiService.aCuerpo(p), activa: p.ACTIVA === "S" ? "N" : "S" } as IPromocionBody;
+    this._promos.updatePromocion(p.ID, body).subscribe({
+      next: (r) => {
+        if (!r.success) return this._error(r.errors?.join(". ") || "No se pudo actualizar");
+        this.cargar();
+      },
+      error: (e: unknown) => this._error(mensajeErrorComercial(e, "No se pudo actualizar")),
+    });
+  }
+
   cancelar(): void {
     this.editando = null;
+    this.editandoPromo = null;
     this.form.reset(
       {
+        para: "C",
+        tipoCliente: "",
         cliente: "",
         clienteNombre: "",
         alcance: "L",
@@ -484,6 +717,7 @@ export class CondicionesClientePageComponent implements OnInit {
       },
       { emitEvent: false }
     );
+    this._ajustarPara();
     this._ajustarPrecioEspecial();
     this.articulosAlcance = [];
     this.filtroProductos = "";
