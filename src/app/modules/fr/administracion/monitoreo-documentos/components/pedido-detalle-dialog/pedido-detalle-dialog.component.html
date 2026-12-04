@@ -1,0 +1,89 @@
+<div class="fr-page dialogo">
+  <h2 mat-dialog-title>
+    <mat-icon>shopping_cart</mat-icon>
+    {{ detalle ? tipo : "Pedido" }} {{ data.pedido }}
+    <span class="estado" *ngIf="detalle" [class.aplicado]="cargadoErp">{{ estado }}</span>
+  </h2>
+
+  <div mat-dialog-content>
+    <div class="cargando" *ngIf="cargando"><mat-spinner diameter="28"></mat-spinner> Consultando…</div>
+    <div class="error" *ngIf="error">{{ error }}</div>
+
+    <ng-container *ngIf="detalle as d">
+      <div class="datos">
+        <div>
+          <span>Cliente</span><strong>{{ d.encabezado.CLIENTE_NOMBRE || "(no existe en el ERP)" }}</strong>
+          <small>Cód. {{ d.encabezado.COD_CLT }}</small>
+        </div>
+        <div>
+          <span>Ruta</span><strong>{{ d.encabezado.COD_ZON }}</strong>
+          <small>{{ d.encabezado.RUTA_DESCRIPCION }}</small>
+        </div>
+        <div>
+          <span>Fecha</span><strong>{{ (d.encabezado.HOR_INI || d.encabezado.FEC_PED) | date: "dd/MM/yyyy HH:mm" }}</strong>
+          <small *ngIf="d.encabezado.HOR_FIN">Terminado {{ d.encabezado.HOR_FIN | date: "HH:mm" }}</small>
+        </div>
+        <div><span>Bodega</span><strong>{{ d.encabezado.COD_BOD || "—" }}</strong></div>
+        <div>
+          <span>Condición de pago</span><strong>{{ d.encabezado.COD_CND || "—" }}</strong>
+          <small *ngIf="d.encabezado.NIVEL_PRECIO">{{ d.encabezado.NIVEL_PRECIO }}</small>
+        </div>
+        <div><span>Productos</span><strong>{{ d.lineas.length }}</strong><small>{{ unidades }} unidades</small></div>
+        <div class="total"><span>Total</span><strong>{{ d.encabezado.MON_CIV | currency: "USD" }}</strong></div>
+      </div>
+      <div class="notas" *ngIf="d.encabezado.OBS_PED"><mat-icon>notes</mat-icon>{{ d.encabezado.OBS_PED }}</div>
+
+      <div class="fr-table-wrap">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th class="centro">#</th>
+              <th>Artículo</th>
+              <th class="num">Cantidad</th>
+              <th class="num">Precio</th>
+              <th class="num">% Desc.</th>
+              <th class="num">Descuento</th>
+              <th class="num">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let l of d.lineas" [class.bonificada]="l.BONIFICADA">
+              <td class="centro">{{ l.NUM_LN }}</td>
+              <td>
+                <div class="nombre">
+                  {{ l.DES_ART || l.COD_ART }}<span class="chip-bon" *ngIf="l.BONIFICADA">Bonificación</span>
+                </div>
+                <div class="codigo">Cód. {{ l.COD_ART }}</div>
+              </td>
+              <td class="num">{{ l.CNT_MAX | number: "1.0-2" }}</td>
+              <td class="num">{{ l.BONIFICADA ? "—" : (l.MON_PRC_MX | currency: "USD") }}</td>
+              <td class="num">{{ l.POR_DSC_AP ? (l.POR_DSC_AP | number: "1.0-2") + " %" : "" }}</td>
+              <td class="num">{{ l.MON_DSC ? (l.MON_DSC | currency: "USD") : "" }}</td>
+              <td class="num"><strong>{{ l.BONIFICADA ? "Bonificado" : (neto(l) | currency: "USD") }}</strong></td>
+            </tr>
+            <tr *ngIf="!d.lineas.length">
+              <td colspan="7" class="centro">El pedido no tiene líneas.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="totales">
+        <table>
+          <tr><td>Suma</td><td>{{ suma | currency: "USD" }}</td></tr>
+          <tr><td>Descuento</td><td>{{ (d.encabezado.MON_DSC || 0) | currency: "USD" }}</td></tr>
+          <tr><td>Subtotal (sin IVA)</td><td>{{ (d.encabezado.MON_SIV || 0) | currency: "USD" }}</td></tr>
+          <tr><td>IVA</td><td>{{ (d.encabezado.MON_IMP_VT || 0) | currency: "USD" }}</td></tr>
+          <tr class="final"><td>Total</td><td>{{ (d.encabezado.MON_CIV || 0) | currency: "USD" }}</td></tr>
+        </table>
+      </div>
+    </ng-container>
+  </div>
+
+  <div mat-dialog-actions [align]="'end'">
+    <button mat-stroked-button type="button" [disabled]="!detalle" (click)="pdf()">
+      <mat-icon>picture_as_pdf</mat-icon> Imprimir
+    </button>
+    <button mat-raised-button type="button" mat-dialog-close>Cerrar</button>
+  </div>
+</div>

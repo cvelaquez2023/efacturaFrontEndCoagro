@@ -10,8 +10,10 @@ import {
   IResponseConjunto,
   IResponseListarUsuario,
   IRequestGuardarUser,
+  IRequestEditarUser,
 } from "./user-api-model-interface";
-import { HttpClient } from "@angular/common/http";
+import { HttpClient, HttpContext } from "@angular/common/http";
+import { SIN_AVISO_ERROR } from "@app/interceptors/error-api.interceptor";
 import { Injectable } from "@angular/core";
 import { Observable } from "rxjs";
 
@@ -25,6 +27,7 @@ const URL_CHANGE_PASSWORD =
   environment.host + "/ERPMADIN/Usuario/ChangePassword";
 const URL_USER_LIST = environment.host + "/auth/listarUsuario";
 const URL_USER_REGISTER = environment.host + "/auth/register";
+const URL_USER_EDIT = environment.host + "/auth/usuario";
 @Injectable({
   providedIn: "root",
 })
@@ -58,6 +61,12 @@ export class UserApiService {
   }
   postUsuario(data: IRequestGuardarUser): Observable<IResponse<string>> {
     return this._httpClient.post<IResponse<string>>(URL_USER_REGISTER, data);
+  }
+  /** Sin aviso rojo genérico: el diálogo explica el error (p. ej. 404 si el backend aún no lo tiene). */
+  putUsuario(id: number, data: IRequestEditarUser): Observable<IResponse<unknown>> {
+    return this._httpClient.put<IResponse<unknown>>(`${URL_USER_EDIT}/${id}`, data, {
+      context: new HttpContext().set(SIN_AVISO_ERROR, true),
+    });
   }
   sendTokenToResestPassword(email: string): Observable<IResponse<string>> {
     return this._httpClient.post<IResponse<string>>(

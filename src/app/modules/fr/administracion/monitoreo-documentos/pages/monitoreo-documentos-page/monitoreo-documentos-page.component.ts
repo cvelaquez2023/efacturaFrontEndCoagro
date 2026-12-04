@@ -13,10 +13,6 @@ import { IF1Item } from "../../../../rutas/shared/f1-selector/f1-selector.compon
 import { RutaApiService } from "../../../../rutas/rutas/service/ruta-api.service";
 import { ReportesFrApiService } from "../../../../reportes/shared/reportes-fr-api.service";
 import {
-  IAgenteReporte,
-  IRutaAsignadaReporte,
-} from "../../../../reportes/shared/reportes-fr-model-interface";
-import {
   abrirSelectorF1,
   exportarCsv,
   fmtFecha,
@@ -25,7 +21,21 @@ import {
   inicioMesIso,
 } from "../../../../reportes/shared/reporte-utils";
 import { abrirReportePdf } from "../../../../reportes/shared/reporte-pdf";
-import { MonitoreoDocumentosApiService } from "../../service/monitoreo-documentos-api.service";
+import {
+  ICatalogosMonitor,
+  MonitoreoDocumentosApiService,
+} from "../../service/monitoreo-documentos-api.service";
+import {
+  IPedidoDetalleDialogData,
+  PedidoDetalleDialogComponent,
+} from "../../components/pedido-detalle-dialog/pedido-detalle-dialog.component";
+
+/** Columna de acciones de la pestaña Pedidos (no se imprime ni se exporta). */
+const COL_DETALLE = "_detalle";
+
+/** Filtros con código + nombre que se pueden limpiar. */
+const CAMPOS_FILTRO = ["ruta", "handheld", "agente", "vendedor"] as const;
+type CampoFiltro = typeof CAMPOS_FILTRO[number];
 import {
   IColumnaMonitor,
   IFilaMonitoreo,
@@ -36,8 +46,8 @@ import {
 } from "../../model/monitoreo-documentos-model-interface";
 
 /**
- * Monitor de Documentos (manual FRd pág. 135): filtro por rango de fechas, ruta, handheld, agente
- * y Top; botones a la izquierda y pestañas sobre la tabla para cambiar de tipo de documento;
+ * Monitor de Documentos (manual FRd pág. 135): filtro por rango de fechas, ruta, handheld, agente,
+ * vendedor y Top; botones a la izquierda y pestañas sobre la tabla para cambiar de tipo de documento;
  * mostrar/ocultar columnas, imprimir (PDF) y exportar a Excel (CSV). Sin compañía.
  */
 @Component({
@@ -68,8 +78,12 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
 
   private _rutasF1: IF1Item[] = [];
   private _handheldsF1: IF1Item[] = [];
-  private _agentes: IAgenteReporte[] = [];
-  private _rutasAsignadas: IRutaAsignadaReporte[] = [];
+  private _catalogos: ICatalogosMonitor = { rutasAsignadas: [], agentes: [], vendedores: new Map() };
+  private _vendedoresF1: IF1Item[] = [];
+
+  private get _agentesF1(): IF1Item[] {
+    return this._catalogos.agentes.map((a) => ({ codigo: a.codigo, nombre: a.nombre }));
+  }
 
   @ViewChild(MatSort) sort!: MatSort;
   @ViewChild(MatPaginator) paginator!: MatPaginator;
@@ -84,7 +98,24 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
   }
 
   get displayedColumns(): string[] {
-    return this.columnasVisibles.map((c) => c.key);
+    const columnas = this.columnasVisibles.map((c) => c.key);
+    return this.tabActual.tipo === "pedidos" ? [COL_DETALLE, ...columnas] : columnas;
+  }
+
+  readonly colDetalle = COL_DETALLE;
+
+  /** Solo los pedidos que vienen de GET /fr/pedido traen compañía; sin ella no hay detalle. */
+  tieneDetalle(fila: IFilaMonitoreo): boolean {
+    return !!fila["CIA"] && !!fila["PEDIDO"];
+  }
+
+  verDetalle(fila: IFilaMonitoreo): void {
+    if (!this.tieneDetalle(fila)) return;
+    const data: IPedidoDetalleDialogData = {
+      cia: String(fila["CIA"]),
+      pedido: String(fila["PEDIDO"]),
+    };
+    this._dialog.open(PedidoDetalleDialogComponent, { width: "980px", maxWidth: "96vw", data });
   }
 
   get tieneBackend(): boolean {
@@ -101,6 +132,8 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
       handheldNombre: [{ value: "", disabled: true }],
       agente: [""],
       agenteNombre: [{ value: "", disabled: true }],
+      vendedor: [""],
+      vendedorNombre: [{ value: "", disabled: true }],
       top: [60000, [Validators.required, Validators.min(1)]],
     });
     this.tabs.forEach((t) =>
@@ -129,13 +162,13 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
           codigo: h.HANDHELD,
           nombre: h.DESCRIPCION,
         }));
-        this._agentes = catalogos.agentes;
-        this._rutasAsignadas = catalogos.rutasAsignadas;
+        this._catalogos = catalogos;
+        this._vendedoresF1 = this._monitoreoApi.vendedoresFiltro(catalogos);
         this.refrescar();
       },
       error: () =>
         this._snotifyService.error(
-          "No se pudieron cargar rutas, handhelds y agentes",
+          "No se pudieron cargar rutas, handhelds, agentes y vendedores",
           { position: SnotifyPosition.rightTop }
         ),
     });
@@ -165,23 +198,56 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
     abrirSelectorF1(
       this._dialog,
       "Agentes",
-      this._agentes.map((a) => ({ codigo: a.codigo, nombre: a.nombre })),
+      this._agentesF1,
       this.filtroForm.get("agente"),
       this.filtroForm.get("agenteNombre")
     );
   }
 
+  buscarVendedor(): void {
+    abrirSelectorF1(
+      this._dialog,
+      "Vendedores",
+      this._vendedoresF1,
+      this.filtroForm.get("vendedor"),
+      this.filtroForm.get("vendedorNombre")
+    );
+  }
+
   /** Al digitar un código a mano, se busca su nombre (o se limpia si no existe). */
-  sincronizarNombre(campo: "ruta" | "handheld" | "agente"): void {
-    const codigo = String(this.filtroForm.get(campo)?.value ?? "").trim();
-    const lista =
-      campo === "ruta"
-        ? this._rutasF1
-        : campo === "handheld"
-        ? this._handheldsF1
-        : this._agentes.map((a) => ({ codigo: a.codigo, nombre: a.nombre }));
-    const item = lista.find((i) => i.codigo === codigo);
+  sincronizarNombre(campo: CampoFiltro): void {
+    const control = this.filtroForm.get(campo);
+    // Los códigos de vendedor y agente van en mayúsculas (VBG, VRM...).
+    if (campo === "vendedor" || campo === "agente") control?.setValue(String(control.value ?? "").trim().toUpperCase());
+    const codigo = String(control?.value ?? "").trim();
+    const listas: Record<typeof campo, IF1Item[]> = {
+      ruta: this._rutasF1,
+      handheld: this._handheldsF1,
+      agente: this._agentesF1,
+      vendedor: this._vendedoresF1,
+    };
+    const item = listas[campo].find((i) => i.codigo === codigo);
     this.filtroForm.get(campo + "Nombre")?.setValue(item?.nombre ?? "");
+  }
+
+  /** ✕ de un campo: borra el código y su nombre. */
+  limpiarCampo(campo: CampoFiltro): void {
+    this.filtroForm.get(campo)?.setValue("");
+    this.filtroForm.get(campo + "Nombre")?.setValue("");
+  }
+
+  tieneValor(campo: CampoFiltro): boolean {
+    return !!String(this.filtroForm.get(campo)?.value ?? "").trim();
+  }
+
+  get hayFiltros(): boolean {
+    return CAMPOS_FILTRO.some((c) => this.tieneValor(c));
+  }
+
+  /** Botón Limpiar: quita Ruta, HandHeld, Agente y Vendedor (deja fechas y Top) y vuelve a consultar. */
+  limpiarFiltros(): void {
+    CAMPOS_FILTRO.forEach((c) => this.limpiarCampo(c));
+    this.refrescar();
   }
 
   private _filtro(): IFiltroMonitoreo {
@@ -192,6 +258,7 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
       ruta: String(v.ruta ?? "").trim(),
       handheld: String(v.handheld ?? "").trim(),
       agente: String(v.agente ?? "").trim(),
+      vendedor: String(v.vendedor ?? "").trim().toUpperCase(),
       top: Number(v.top) || 60000,
     };
   }
@@ -215,7 +282,7 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
     this.cargando = true;
     const consultas = this._monitoreoApi.tiposConBackend.map((tipo) =>
       this._monitoreoApi
-        .getDocumentos(tipo, filtro, this._rutasAsignadas, this._agentes)
+        .getDocumentos(tipo, filtro, this._catalogos)
         .pipe(
           catchError((error: unknown) => {
             this._snotifyService.error(
@@ -298,6 +365,10 @@ export class MonitoreoDocumentosPageComponent implements OnInit, AfterViewInit {
     if (f.ruta) lineas.push(`Ruta: ${f.ruta}`);
     if (f.handheld) lineas.push(`HandHeld: ${f.handheld}`);
     if (f.agente) lineas.push(`Agente: ${f.agente}`);
+    if (f.vendedor) {
+      const nombre = this._vendedoresF1.find((x) => x.codigo === f.vendedor)?.nombre ?? "";
+      lineas.push(`Vendedor: ${f.vendedor}${nombre ? " " + nombre : ""}`);
+    }
     return lineas;
   }
 

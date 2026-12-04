@@ -3,6 +3,7 @@ import { SessionStorageService } from "./../../../services/local/storage/storage
 import { Router } from "@angular/router";
 import { ChanelHeaderService } from "./../../../services/local/chanel-header.service";
 import { Component, OnInit } from "@angular/core";
+import { ISesionRol, ModuloMenu, nombreRol, puedeVerModulo, rolDe } from "@app/config/roles-usuario";
 
 @Component({
   selector: "app-sidebar",
@@ -20,14 +21,29 @@ export class SidebarComponent implements OnInit {
   showUser = false;
 
   /**
-   * Rol Supervisor (backend): solo tiene acceso a Facturación de Rutas (/fr/*) y a DTE de clientes,
-   * así que el menú muestra solo esos dos módulos. Se lee en cada render porque el sidebar puede
-   * existir antes del login.
+   * El menú muestra solo los módulos del rol del usuario (config/roles-usuario.ts, igual que el
+   * backend). Se lee en cada render porque el sidebar puede existir antes del login.
    */
-  get esSupervisor(): boolean {
+  private get _sesion(): ISesionRol {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const usuario: any = this._sessionStorageService.getItem("data_user");
-    return String(usuario?.rol ?? "").trim().toUpperCase() === "SUPERVISOR";
+    return { rol: String(usuario?.rol ?? ""), usuario_id: Number(usuario?.usuario_id) || null };
+  }
+
+  private get _rol(): string {
+    return this._sesion.rol ?? "";
+  }
+
+  ve(modulo: ModuloMenu): boolean {
+    return puedeVerModulo(this._sesion, modulo);
+  }
+
+  get tieneModulos(): boolean {
+    return !!rolDe(this._rol)?.modulos.length;
+  }
+
+  get nombreRolUsuario(): string {
+    return nombreRol(this._rol);
   }
 
   ngOnInit(): void {

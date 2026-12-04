@@ -155,6 +155,11 @@ export class ReportesFrApiService {
     return this._todasLasPaginas<IResponseHandheld>(URL_HANDHELD);
   }
 
+  /** Vendedores activos del ERP (CINCOH.VENDEDOR, GET /fr/vendedorErp solo devuelve ACTIVO = 'S'). */
+  getVendedoresErp(): Observable<IResponseVendedorErp[]> {
+    return this._todasLasPaginas<IResponseVendedorErp>(URL_VENDEDOR_ERP);
+  }
+
   /** Agentes de ruteo (AGENTE_ASOC_RT) con el nombre del vendedor del ERP asociado. */
   getAgentes(): Observable<IAgenteReporte[]> {
     return forkJoin([

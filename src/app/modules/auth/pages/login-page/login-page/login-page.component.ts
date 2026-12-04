@@ -82,6 +82,7 @@ export class LoginPageComponent {
       nombres: response.usuario.nombres,
       email: response.usuario.email,
       rol: response.usuario.rol,
+      usuario_id: Number(response.usuario.usuario_id) || undefined,
       isAdmin: true,
       empresa: response.usuario.empresa,
       empresaNombre: response.usuario.empresaNombre,

@@ -9,7 +9,7 @@
     <input
       matInput
       (keyup)="applyFilter($event)"
-      placeholder="Buscar Vendedor"
+      placeholder="Buscar usuario"
       #input
     />
   </mat-form-field>
@@ -31,7 +31,7 @@
     </ng-container>
     <ng-container matColumnDef="rol">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Rol</mat-header-cell>
-      <mat-cell *matCellDef="let element">{{ element.rol }}</mat-cell>
+      <mat-cell *matCellDef="let element" [matTooltip]="descripcionRol(element.rol)">{{ nombreRol(element.rol) }}</mat-cell>
     </ng-container>
     <ng-container matColumnDef="activo">
       <mat-header-cell *matHeaderCellDef mat-sort-header
@@ -40,22 +40,21 @@
       <mat-cell *matCellDef="let element">
         <mat-checkbox
           type="checkbox"
-          [(ngModel)]="element.activo"
+          [checked]="!!element.activo"
+          disabled
         ></mat-checkbox>
       </mat-cell>
     </ng-container>
     <ng-container matColumnDef="actions">
       <mat-header-cell *matHeaderCellDef></mat-header-cell>
       <mat-cell *matCellDef="let element">
-        <button mat-icon-button (click)="clickEdit(element)">
-          <mat-icon>edit</mat-icon>
-        </button>
         <button
           mat-icon-button
-          color="warn"
-          (click)="clickDelete(element.usuario_id)"
+          [disabled]="esMovil(element.rol)"
+          [matTooltip]="esMovil(element.rol) ? 'Usuario de la app: se administra en Usuarios App Móvil' : 'Editar usuario y rol'"
+          (click)="clickEdit(element)"
         >
-          <mat-icon>key</mat-icon>
+          <mat-icon>edit</mat-icon>
         </button>
       </mat-cell>
     </ng-container>

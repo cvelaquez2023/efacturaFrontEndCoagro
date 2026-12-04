@@ -6,6 +6,7 @@ import { NgModule } from "@angular/core";
 import { RouterModule, Routes } from "@angular/router";
 
 import { AuthGuard } from "./guards/auth.guard";
+import { RolGuard } from "./guards/rol.guard";
 import { HomePageComponent } from "./modules/home/pages/home-page/home-page.component";
 import { PATHS_CG_PAGES } from "./config/path-page-cg";
 import { PATHS_DTE_PAGES } from "./config/path-page.dte";
@@ -17,6 +18,7 @@ const routes: Routes = [
   {
     path: "",
     canActivate: [AuthGuard],
+    canActivateChild: [RolGuard],
     component: DefaultComponent,
     children: [
       {

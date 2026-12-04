@@ -15,7 +15,7 @@ export class CobrosApiService {
    * APROBADO_POR / FECHA_APROBACION (y la sync los mande a la app). Mientras tanto el botón
    * "Aprobar" se ve deshabilitado.
    */
-  static readonly APROBACION_DISPONIBLE: boolean = false;
+  static readonly APROBACION_DISPONIBLE: boolean = true;
 
   constructor(private _http: HttpClient) {}
 
