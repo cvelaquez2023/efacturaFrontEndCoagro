@@ -15,6 +15,8 @@ export interface IFiltroMonitoreo {
   ruta: string;
   handheld: string;
   agente: string;
+  /** Vendedor del ERP (CINCOH.VENDEDOR). Ver vendedor de una ruta en MonitoreoDocumentosApiService. */
+  vendedor: string;
   top: number;
 }
 
@@ -40,6 +42,8 @@ export interface ITabMonitor {
 const COL_RUTA: IColumnaMonitor[] = [
   { key: "RUTA", header: "Ruta" },
   { key: "RUTA_DESCRIPCION", header: "Descripción Ruta" },
+  { key: "VENDEDOR", header: "Vendedor" },
+  { key: "VENDEDOR_NOMBRE", header: "Nombre Vendedor" },
   { key: "AGENTE", header: "Agente" },
   { key: "AGENTE_NOMBRE", header: "Nombre Agente" },
   { key: "HANDHELD", header: "HandHeld" },

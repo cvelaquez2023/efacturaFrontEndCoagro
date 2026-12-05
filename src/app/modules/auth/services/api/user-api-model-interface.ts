@@ -73,6 +73,7 @@ export interface IResponseConjunto {
 export interface IResponseLogin {
   token: string;
   usuario: {
+    usuario_id?: number | string;
     email: string;
     nombres: string;
     rol: string;
@@ -103,6 +104,13 @@ export interface IRequestGuardarUser {
   password: string;
   activo: boolean;
   rol: string;
+}
+/** PUT /auth/usuario/:id — password vacío o ausente = no cambiarla. */
+export interface IRequestEditarUser {
+  nombres: string;
+  rol: string;
+  activo: boolean;
+  password?: string;
 }
 //#endregion
 

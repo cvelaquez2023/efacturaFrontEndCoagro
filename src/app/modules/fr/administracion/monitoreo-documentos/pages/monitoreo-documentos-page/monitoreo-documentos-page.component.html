@@ -29,6 +29,16 @@
             (blur)="sincronizarNombre('ruta')"
             (keydown.f1)="$event.preventDefault(); buscarRuta()"
           />
+          <button
+            *ngIf="tieneValor('ruta')"
+            mat-icon-button
+            matSuffix
+            type="button"
+            matTooltip="Quitar"
+            (click)="limpiarCampo('ruta')"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
           <button mat-icon-button matSuffix type="button" (click)="buscarRuta()" matTooltip="Buscar (F1)">
             <mat-icon>search</mat-icon>
           </button>
@@ -51,6 +61,16 @@
             (blur)="sincronizarNombre('handheld')"
             (keydown.f1)="$event.preventDefault(); buscarHandheld()"
           />
+          <button
+            *ngIf="tieneValor('handheld')"
+            mat-icon-button
+            matSuffix
+            type="button"
+            matTooltip="Quitar"
+            (click)="limpiarCampo('handheld')"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
           <button mat-icon-button matSuffix type="button" (click)="buscarHandheld()" matTooltip="Buscar (F1)">
             <mat-icon>search</mat-icon>
           </button>
@@ -73,6 +93,16 @@
             (blur)="sincronizarNombre('agente')"
             (keydown.f1)="$event.preventDefault(); buscarAgente()"
           />
+          <button
+            *ngIf="tieneValor('agente')"
+            mat-icon-button
+            matSuffix
+            type="button"
+            matTooltip="Quitar"
+            (click)="limpiarCampo('agente')"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
           <button mat-icon-button matSuffix type="button" (click)="buscarAgente()" matTooltip="Buscar (F1)">
             <mat-icon>search</mat-icon>
           </button>
@@ -82,6 +112,40 @@
         <mat-form-field appearance="outline">
           <mat-label>Nombre</mat-label>
           <input formControlName="agenteNombre" matInput />
+        </mat-form-field>
+        </div>
+      </div>
+      <div class="row g-2">
+        <div class="col-5 col-sm-4">
+        <mat-form-field appearance="outline">
+          <mat-label>Vendedor</mat-label>
+          <input
+            formControlName="vendedor"
+            matInput
+            style="text-transform: uppercase"
+            (blur)="sincronizarNombre('vendedor')"
+            (keydown.enter)="sincronizarNombre('vendedor'); refrescar()"
+            (keydown.f1)="$event.preventDefault(); buscarVendedor()"
+          />
+          <button
+            *ngIf="tieneValor('vendedor')"
+            mat-icon-button
+            matSuffix
+            type="button"
+            matTooltip="Quitar"
+            (click)="limpiarCampo('vendedor')"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+          <button mat-icon-button matSuffix type="button" (click)="buscarVendedor()" matTooltip="Buscar (F1)">
+            <mat-icon>search</mat-icon>
+          </button>
+        </mat-form-field>
+        </div>
+        <div class="col-7 col-sm-8">
+        <mat-form-field appearance="outline">
+          <mat-label>Nombre</mat-label>
+          <input formControlName="vendedorNombre" matInput />
         </mat-form-field>
         </div>
       </div>
@@ -105,6 +169,16 @@
         (click)="refrescar()"
       >
         <mat-icon>refresh</mat-icon> Refrescar
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        class="accion"
+        [disabled]="cargando || !hayFiltros"
+        matTooltip="Quitar Ruta, HandHeld, Agente y Vendedor"
+        (click)="limpiarFiltros()"
+      >
+        <mat-icon>filter_alt_off</mat-icon> Limpiar
       </button>
       <button mat-stroked-button type="button" class="accion" (click)="salir()">
         <mat-icon>logout</mat-icon> Salir
@@ -197,8 +271,29 @@
           </td>
         </ng-container>
 
+        <ng-container [matColumnDef]="colDetalle">
+          <th mat-header-cell *matHeaderCellDef>Detalle</th>
+          <td mat-cell *matCellDef="let element">
+            <button
+              mat-icon-button
+              color="primary"
+              type="button"
+              [disabled]="!tieneDetalle(element)"
+              matTooltip="Ver detalle del pedido"
+              (click)="$event.stopPropagation(); verDetalle(element)"
+            >
+              <mat-icon>visibility</mat-icon>
+            </button>
+          </td>
+        </ng-container>
+
         <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
-        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        <tr
+          mat-row
+          *matRowDef="let row; columns: displayedColumns"
+          [class.con-detalle]="tabActual.tipo === 'pedidos' && tieneDetalle(row)"
+          (dblclick)="tabActual.tipo === 'pedidos' && verDetalle(row)"
+        ></tr>
       </table>
 
       <div class="vacio" *ngIf="!cargando && resultados.filteredData.length === 0">

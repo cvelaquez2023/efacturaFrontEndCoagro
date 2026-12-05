@@ -13,7 +13,7 @@
 
   <h2 matSubheader>Modulos</h2>
   <mat-accordion>
-    <mat-expansion-panel (click)="Clienteclick()">
+    <mat-expansion-panel *ngIf="ve('dte')" (click)="Clienteclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>admin_panel_settings</mat-icon> <span>Clientes-DTEs</span>
@@ -21,7 +21,7 @@
       </mat-expansion-panel-header>
       <app-tree-cliente></app-tree-cliente>
     </mat-expansion-panel>
-    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Proveedorclick()">
+    <mat-expansion-panel *ngIf="ve('proveedor')" (click)="Proveedorclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>receipt</mat-icon> <span>Proveedores-DTEs</span>
@@ -29,7 +29,7 @@
       </mat-expansion-panel-header>
       <app-tree-proveedor></app-tree-proveedor>
     </mat-expansion-panel>
-    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Contingenciaclick()">
+    <mat-expansion-panel *ngIf="ve('contingencia')" (click)="Contingenciaclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>store</mat-icon> <span>Contingencia</span>
@@ -37,7 +37,7 @@
       </mat-expansion-panel-header>
       <app-tree-ci></app-tree-ci>
     </mat-expansion-panel>
-    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Usuarioclick()">
+    <mat-expansion-panel *ngIf="ve('usuarios')" (click)="Usuarioclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>folder_shared</mat-icon> <span>Usuarios</span>
@@ -45,7 +45,7 @@
       </mat-expansion-panel-header>
       <app-tree-usuario></app-tree-usuario>
     </mat-expansion-panel>
-    <mat-expansion-panel (click)="FRclick()">
+    <mat-expansion-panel *ngIf="ve('fr')" (click)="FRclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>alt_route</mat-icon> <span>Facturación de Rutas</span>
@@ -53,7 +53,7 @@
       </mat-expansion-panel-header>
       <app-tree-fr></app-tree-fr>
     </mat-expansion-panel>
-    <mat-expansion-panel *ngIf="!esSupervisor" (click)="Metasclick()">
+    <mat-expansion-panel *ngIf="ve('metas')" (click)="Metasclick()">
       <mat-expansion-panel-header>
         <mat-panel-title>
           <mat-icon>emoji_events</mat-icon> <span>Metas</span>
@@ -62,4 +62,8 @@
       <app-tree-metas></app-tree-metas>
     </mat-expansion-panel>
   </mat-accordion>
+  <p class="sin-modulos" *ngIf="!tieneModulos">
+    Su rol ({{ nombreRolUsuario || "sin rol" }}) no tiene módulos del sistema web asignados.
+    Pida a un administrador que le asigne un rol en Usuarios.
+  </p>
 </mat-nav-list>

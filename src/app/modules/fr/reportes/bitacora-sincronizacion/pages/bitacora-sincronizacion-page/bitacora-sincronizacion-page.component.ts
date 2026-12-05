@@ -10,7 +10,7 @@ import {
   IBitacoraSincronizacion,
 } from "../../../shared/reportes-fr-model-interface";
 import { mensajeError } from "../../../shared/reportes-fr-api.service";
-import { fmtFecha, fmtHora, hoyIso, sumarDias } from "../../../shared/reporte-utils";
+import { fmtFecha, fmtHora, hoyIso } from "../../../shared/reporte-utils";
 import { abrirReportePdf, IColumnaPdf } from "../../../shared/reporte-pdf";
 import { abrirReporteRuteroPdf, IRecuadroPdf } from "../../../shared/reporte-pdf-rutero";
 
@@ -65,7 +65,7 @@ export class BitacoraSincronizacionPageComponent implements OnInit, AfterViewIni
 
   ngOnInit(): void {
     this.filtroForm = this._formBuilder.group({
-      desde: [sumarDias(hoyIso(), -30), Validators.required],
+      desde: [hoyIso(), Validators.required],
       hasta: [hoyIso(), Validators.required],
     });
     // Se consulta de una vez para que la pantalla abra mostrando lo más reciente.
@@ -132,7 +132,7 @@ export class BitacoraSincronizacionPageComponent implements OnInit, AfterViewIni
   }
 
   cancelar(): void {
-    this.filtroForm.reset({ desde: sumarDias(hoyIso(), -30), hasta: hoyIso() });
+    this.filtroForm.reset({ desde: hoyIso(), hasta: hoyIso() });
     this.resultados.filter = "";
     this.imprimir();
   }

@@ -108,3 +108,12 @@
   padding: 24px;
   color: #666;
 }
+
+// Pestaña Pedidos: doble clic en la fila abre el detalle.
+.tabla-centrada tr.con-detalle {
+  cursor: pointer;
+
+  &:hover td.mat-cell {
+    background: #eef3fb;
+  }
+}

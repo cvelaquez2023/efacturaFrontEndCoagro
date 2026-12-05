@@ -6,9 +6,10 @@ import { RutasSharedModule } from "../../rutas/shared/rutas-shared.module";
 
 import { MonitoreoDocumentosRoutingModule } from "./monitoreo-documentos-routing.module";
 import { MonitoreoDocumentosPageComponent } from "./pages/monitoreo-documentos-page/monitoreo-documentos-page.component";
+import { PedidoDetalleDialogComponent } from "./components/pedido-detalle-dialog/pedido-detalle-dialog.component";
 
 @NgModule({
-  declarations: [MonitoreoDocumentosPageComponent],
+  declarations: [MonitoreoDocumentosPageComponent, PedidoDetalleDialogComponent],
   imports: [
     CommonModule,
     MonitoreoDocumentosRoutingModule,

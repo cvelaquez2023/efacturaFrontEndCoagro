@@ -10,6 +10,7 @@ import { IResponseListarUsuario } from "@app/modules/auth/services/api/user-api-
 import { UserApiService } from "@app/modules/auth/services/api/user-api.service";
 import { SnotifyService } from "ng-snotify";
 import { CrearUsuarioComponent } from "../crear-usuario/crear-usuario.component";
+import { nombreRol, rolDe } from "@app/config/roles-usuario";
 
 @Component({
   selector: "app-lista-usuarios-pages",
@@ -38,7 +39,8 @@ export class ListaUsuariosPagesComponent implements OnInit, AfterViewInit {
   openDialog(): void {
     this._dialog
       .open(CrearUsuarioComponent, {
-        width: "30%",
+        width: "460px",
+        maxWidth: "95vw",
       })
       .afterClosed()
       .subscribe((val) => {
@@ -58,14 +60,21 @@ export class ListaUsuariosPagesComponent implements OnInit, AfterViewInit {
     const filterValue = (event.target as HTMLInputElement).value;
     this.listUsuarios.filter = filterValue.trim().toLowerCase();
   }
-  clickDelete(usuario_id: number): void {
-    console.log(usuario_id);
+  nombreRol(rol: string): string {
+    return nombreRol(rol);
+  }
+  esMovil(rol: string): boolean {
+    return rolDe(rol)?.web === false;
+  }
+  descripcionRol(rol: string): string {
+    return rolDe(rol)?.descripcion ?? "Rol no reconocido: no tiene acceso a ningún módulo.";
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/explicit-module-boundary-types
   clickEdit(element: any): void {
     this._dialog
       .open(CrearUsuarioComponent, {
-        width: "30%",
+        width: "460px",
+        maxWidth: "95vw",
         data: element,
       })
       .afterClosed()
