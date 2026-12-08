@@ -13,6 +13,16 @@
           (keydown.f1)="$event.preventDefault(); buscar(extremo.c)"
           placeholder="F1 para buscar"
         />
+        <button
+          *ngIf="extremo.c?.value"
+          mat-icon-button
+          matSuffix
+          type="button"
+          (click)="limpiar(extremo.c)"
+          matTooltip="Quitar"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
         <button mat-icon-button matSuffix type="button" (click)="buscar(extremo.c)" matTooltip="Buscar (F1)">
           <mat-icon>search</mat-icon>
         </button>
@@ -24,4 +34,5 @@
       </mat-form-field>
     </div>
   </div>
+  <div *ngIf="pista" class="pista">{{ pista }}</div>
 </fieldset>

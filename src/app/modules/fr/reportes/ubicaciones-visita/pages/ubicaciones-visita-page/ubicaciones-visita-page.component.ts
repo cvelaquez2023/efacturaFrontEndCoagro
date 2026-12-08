@@ -5,7 +5,14 @@ import { MatSort } from "@angular/material/sort";
 import { MatTableDataSource } from "@angular/material/table";
 import { SnotifyPosition, SnotifyService } from "ng-snotify";
 import { forkJoin, merge, of } from "rxjs";
-import { catchError, debounceTime } from "rxjs/operators";
+import { catchError, debounceTime, distinctUntilChanged, map } from "rxjs/operators";
+import {
+  ICatalogosMonitor,
+  MonitoreoDocumentosApiService,
+  vendedorDeRuta,
+} from "../../../../administracion/monitoreo-documentos/service/monitoreo-documentos-api.service";
+import { abrirSelectorF1 } from "../../../shared/reporte-utils";
+import { MatDialog } from "@angular/material/dialog";
 import {
   IClienteUbicacion,
   IReporteVisita,
@@ -38,9 +45,13 @@ type EstadoUbicacion =
 
 interface IUbicacionVisita {
   ruta: string;
+  /** "Semana 1".."Semana 4" según el nombre de la ruta (… SEM1), o el nombre si no trae semana. */
+  rutaDetalle: string;
   cliente: string;
   nombre: string;
   inicio: string;
+  fin: string | null;
+  duracion: number | null;
   razon: string;
   razonCodigo: string;
   latVisita: number | null;
@@ -83,12 +94,19 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     private _formBuilder: FormBuilder,
     private _snotifyService: SnotifyService,
     private _rutaApiService: RutaApiService,
-    private _reportesApi: ReportesFrApiService
+    private _reportesApi: ReportesFrApiService,
+    private _monitoreoApi: MonitoreoDocumentosApiService,
+    private _dialog: MatDialog
   ) {}
 
   filtroForm!: FormGroup;
   rutasF1: IF1Item[] = [];
   razonesF1: IF1Item[] = [];
+  /** Vendedores del ERP que tienen alguna ruta (F1 del filtro Vendedor). */
+  vendedoresF1: IF1Item[] = [];
+  /** Rutas asignadas y vendedores del ERP, para saber de qué vendedor es cada ruta. */
+  private _catalogos: ICatalogosMonitor | null = null;
+  private _vendedorRuta = new Map<string, string>();
   consultado = false;
   resultados = new MatTableDataSource<IUbicacionVisita>();
   displayedColumns: string[] = [
@@ -97,6 +115,8 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     "nombre",
     "fecha",
     "hora",
+    "horaFin",
+    "duracion",
     "razon",
     "ubicacionVisita",
     "ubicacionCliente",
@@ -123,6 +143,7 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     this.filtroForm = this._formBuilder.group({
       rutaDesde: [""],
       rutaHasta: [""],
+      vendedor: [""],
       razonDesde: [""],
       razonHasta: [""],
       dentroGps: [false],
@@ -131,24 +152,50 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
       hasta: [hoyIso(), Validators.required],
       distancia: [100, [Validators.required, Validators.min(1)]],
     });
-    // Ruta, razón, Dentro/Fuera y distancia se aplican al momento sobre lo ya consultado; solo
-    // las fechas necesitan volver a consultar al backend (botón Imprimir).
+    // Razón, Dentro/Fuera y distancia se aplican al momento sobre lo ya consultado.
     merge(
-      ...["rutaDesde", "rutaHasta", "razonDesde", "razonHasta", "dentroGps", "fueraGps", "distancia"]
+      ...["razonDesde", "razonHasta", "dentroGps", "fueraGps", "distancia"]
         .map((c) => this.filtroForm.get(c)!.valueChanges)
     )
       .pipe(debounceTime(150))
       .subscribe(() => {
         if (this.consultado && this.filtroForm.get("distancia")!.valid) this._construir();
       });
+    // Cambiar ruta o vendedor vuelve a consultar al backend: así salen las visitas que los
+    // vendedores sincronizaron después de abrir la pantalla (antes solo filtraba lo ya cargado).
+    merge(
+      ...["rutaDesde", "rutaHasta", "vendedor"].map((c) => this.filtroForm.get(c)!.valueChanges)
+    )
+      .pipe(
+        debounceTime(400),
+        map(() => {
+          const f = this.filtroForm.value;
+          return `${f.rutaDesde}|${f.rutaHasta}|${f.vendedor}`;
+        }),
+        distinctUntilChanged()
+      )
+      .subscribe(() => this.imprimir(false));
+
+    this._monitoreoApi.getCatalogos().subscribe({
+      next: (catalogos) => {
+        this._catalogos = catalogos;
+        this._vendedorRuta.clear();
+        this.vendedoresF1 = this._monitoreoApi
+          .vendedoresFiltro(catalogos)
+          .filter((v) => !v.nombre.endsWith("(sin ruta)"));
+        if (this.consultado) this._construir();
+      },
+      error: () => (this.vendedoresF1 = []),
+    });
 
     // Rutas y ubicación de clientes; luego se consulta de una vez para abrir con lo más reciente.
     // Las razones salen de las mismas visitas (/fr/efectividadVisita no está montada en el backend).
     this._rutaApiService.getRutas().subscribe((rutas) => {
       this.rutasF1 = (rutas.result || []).map((r) => ({
-        codigo: r.RUTA,
+        codigo: String(r.RUTA ?? "").trim(),
         nombre: r.DESCRIPCION,
       }));
+      if (this.consultado) this._construir();
     });
     this.imprimir();
   }
@@ -211,6 +258,10 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
         case "fecha":
         case "hora":
           return fila.inicio;
+        case "horaFin":
+          return fila.fin ?? "";
+        case "duracion":
+          return fila.duracion ?? -1;
         case "distancia":
           return fila.distancia ?? Number.MAX_SAFE_INTEGER;
         case "ubicacionVisita":
@@ -223,7 +274,59 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     };
   }
 
-  imprimir(): void {
+  /** Semana de la ruta según su nombre en RUTA_RT ("Juan Carlos … SEM2" -> "Semana 2"). */
+  detalleRuta(ruta: string): string {
+    const nombre = this.rutasF1.find((r) => r.codigo === String(ruta ?? "").trim())?.nombre ?? "";
+    const sem = /SEMs*(d+)/i.exec(nombre);
+    return sem ? `Semana ${sem[1]}` : "";
+  }
+
+  /** Vendedor del ERP de una ruta (mismo criterio que Monitoreo de Documentos). */
+  private _vendedorDe(ruta: string): string {
+    if (!this._catalogos) return "";
+    const r = String(ruta ?? "").trim();
+    if (!this._vendedorRuta.has(r)) this._vendedorRuta.set(r, vendedorDeRuta(r, this._catalogos));
+    return this._vendedorRuta.get(r) ?? "";
+  }
+
+  nombreVendedor(): string {
+    const codigo = String(this.filtroForm.value.vendedor ?? "").trim().toUpperCase();
+    if (!codigo) return "";
+    return this.vendedoresF1.find((v) => v.codigo === codigo)?.nombre ?? "(no existe)";
+  }
+
+  buscarVendedor(): void {
+    abrirSelectorF1(this._dialog, "Vendedor", this.vendedoresF1, this.filtroForm.get("vendedor"));
+  }
+
+  limpiarVendedor(): void {
+    this.filtroForm.patchValue({ vendedor: "" });
+  }
+
+  /** Rango de rutas efectivo: si solo se llena Desde (o solo Hasta) es esa ruta exacta. */
+  private _rangoRutas(): { desde: string; hasta: string } {
+    const d = String(this.filtroForm.value.rutaDesde ?? "").trim();
+    const h = String(this.filtroForm.value.rutaHasta ?? "").trim();
+    return { desde: d || h, hasta: h || d };
+  }
+
+  /** Texto de los filtros de ruta y vendedor para los PDF. */
+  private _textoRutas(): string {
+    const { desde, hasta } = this._rangoRutas();
+    const rutas = !desde
+      ? "Todas"
+      : desde === hasta
+      ? desde
+      : `${desde} a ${hasta}`;
+    const vendedor = this.filtroForm.value.vendedor
+      ? `. Vendedor: ${this.filtroForm.value.vendedor} ${this.nombreVendedor()}`
+      : "";
+    return `Rutas: ${rutas}${vendedor}`;
+  }
+
+  /** @param recargarUbicaciones false = reutiliza la ubicación de clientes ya cargada (es
+   *  pesada); se usa al cambiar ruta o vendedor. Imprimir siempre la relee. */
+  imprimir(recargarUbicaciones = true): void {
     const f = this.filtroForm.value;
     if (this.filtroForm.invalid || f.desde > f.hasta) {
       this._snotifyService.warning(
@@ -239,12 +342,17 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
       // minuto en modo En vivo); al volver a entrar a la pantalla se intenta de nuevo.
       ubicaciones: this.ubicacionesClienteNoDisponibles
         ? of(null)
+        : !recargarUbicaciones && this._ubicacionCliente.size
+        ? of(undefined)
         : this._reportesApi.getClienteUbicaciones().pipe(catchError(() => of(null))),
     })
       .subscribe({
         next: ({ visitas, ubicaciones }) => {
-          this.ubicacionesClienteNoDisponibles = ubicaciones === null;
-          this._cargarUbicacionesCliente(ubicaciones ?? []);
+          // undefined = se reutilizó la ubicación de clientes ya cargada.
+          if (ubicaciones !== undefined) {
+            this.ubicacionesClienteNoDisponibles = ubicaciones === null;
+            this._cargarUbicacionesCliente(ubicaciones ?? []);
+          }
           this._agregarRazones(visitas);
           this._visitas = visitas;
           this._construir();
@@ -267,8 +375,11 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     if (f.dentroGps) estados.add("Dentro GPS");
     if (f.fueraGps) estados.add("Fuera GPS");
 
+    const rutas = this._rangoRutas();
+    const vendedor = String(f.vendedor ?? "").trim().toUpperCase();
     this._todas = this._visitas
-      .filter((v) => enRango(v.RUTA, f.rutaDesde, f.rutaHasta))
+      .filter((v) => enRango(v.RUTA, rutas.desde, rutas.hasta))
+      .filter((v) => !vendedor || this._vendedorDe(v.RUTA) === vendedor)
       .filter((v) => enRango(v.RAZON, f.razonDesde, f.razonHasta))
       .map((v): IUbicacionVisita => {
         const cliente = String(v.CLIENTE).trim();
@@ -294,9 +405,12 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
         }
         return {
           ruta: v.RUTA,
+          rutaDetalle: this.detalleRuta(v.RUTA),
           cliente,
           nombre: v.CLIENTE_NOMBRE || ubic?.nombre || "",
           inicio: v.INICIO,
+          fin: v.FIN,
+          duracion: v.DURACION_MIN,
           razon: v.RAZON_DESCRIPCION ?? v.RAZON ?? "",
           razonCodigo: v.RAZON ?? "",
           latVisita,
@@ -307,10 +421,11 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
           estado,
         };
       })
+      // En orden de hora, para ver el recorrido del día aunque cambie de ruta (RCZ -> RCZ2).
       .sort(
         (a, b) =>
-          a.ruta.localeCompare(b.ruta, undefined, { numeric: true }) ||
-          a.inicio.localeCompare(b.inicio)
+          a.inicio.localeCompare(b.inicio) ||
+          a.ruta.localeCompare(b.ruta, undefined, { numeric: true })
       );
     this.resultados.data = this._todas.filter(
       (u) => !estados.size || estados.has(u.estado)
@@ -337,6 +452,7 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     this.filtroForm.reset({
       rutaDesde: "",
       rutaHasta: "",
+      vendedor: "",
       razonDesde: "",
       razonHasta: "",
       dentroGps: false,
@@ -411,11 +527,13 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     const detalle = rutas.map(
       (ruta): IRecuadroPdf[] => [
         {
-          titulo: `Ruta ${ruta}`,
+          titulo: `Ruta ${ruta}${this.detalleRuta(ruta) ? ` (${this.detalleRuta(ruta)})` : ""}`,
           columnas: [
             { header: "Cliente", valor: (u: IUbicacionVisita) => `(${u.cliente}) ${u.nombre}`, width: "*" },
             { header: "Fecha", valor: (u: IUbicacionVisita) => fmtFecha(u.inicio) },
-            { header: "Hora", valor: (u: IUbicacionVisita) => fmtHora(u.inicio) },
+            { header: "Hora inicio", valor: (u: IUbicacionVisita) => fmtHora(u.inicio) },
+            { header: "Hora fin", valor: (u: IUbicacionVisita) => (u.fin ? fmtHora(u.fin) : "") },
+            { header: "Duración (min)", valor: (u: IUbicacionVisita) => u.duracion, alignment: "right" },
             { header: "Razón", valor: (u: IUbicacionVisita) => u.razon },
             { header: "Ubicación visita", valor: (u: IUbicacionVisita) => this.coords(u.latVisita, u.lonVisita) },
             { header: "Ubicación cliente", valor: (u: IUbicacionVisita) => this.coords(u.latCliente, u.lonCliente) },
@@ -433,7 +551,7 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
         {
           encabezado: [
             `Fechas: ${fmtFecha(f.desde + "T00:00")} al ${fmtFecha(f.hasta + "T00:00")}`,
-            `Rutas: ${f.rutaDesde || "(inicio)"} a ${f.rutaHasta || "(fin)"}. Razón visita: ${
+            `${this._textoRutas()}. Razón visita: ${
               f.razonDesde || "(inicio)"
             } a ${f.razonHasta || "(fin)"}.`,
             `Estado visita: ${estadosTexto}. Distancia permitida: ${f.distancia} m.`,
@@ -487,11 +605,13 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
         .filter(Boolean)
         .join(", ") || "Todos";
     const columnas: IColumnaPdf[] = [
-      { header: "Ruta", valor: (u: IUbicacionVisita) => u.ruta },
+      { header: "Ruta", valor: (u: IUbicacionVisita) => (u.rutaDetalle ? `${u.ruta} (${u.rutaDetalle})` : u.ruta) },
       { header: "Cliente", valor: (u: IUbicacionVisita) => u.cliente },
       { header: "Nombre", valor: (u: IUbicacionVisita) => u.nombre, width: "*" },
       { header: "Fecha", valor: (u: IUbicacionVisita) => fmtFecha(u.inicio) },
-      { header: "Hora", valor: (u: IUbicacionVisita) => fmtHora(u.inicio) },
+      { header: "Hora inicio", valor: (u: IUbicacionVisita) => fmtHora(u.inicio) },
+      { header: "Hora fin", valor: (u: IUbicacionVisita) => (u.fin ? fmtHora(u.fin) : "") },
+      { header: "Duración (min)", valor: (u: IUbicacionVisita) => u.duracion, alignment: "right" },
       { header: "Razón", valor: (u: IUbicacionVisita) => u.razon },
       {
         header: "Ubicación visita",
@@ -511,7 +631,7 @@ export class UbicacionesVisitaPageComponent implements OnInit, AfterViewInit {
     abrirReportePdf({
       titulo: "Reporte de Ubicaciones por Visita",
       filtros: [
-        `Rutas: ${f.rutaDesde || "(inicio)"} a ${f.rutaHasta || "(fin)"}`,
+        this._textoRutas(),
         `Razón visita: ${f.razonDesde || "(inicio)"} a ${f.razonHasta || "(fin)"}`,
         `Estado visita: ${estadosTexto} · Distancia permitida: ${f.distancia} m`,
         `Fechas: ${fmtFecha(f.desde + "T00:00")} al ${fmtFecha(f.hasta + "T00:00")}`,

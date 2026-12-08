@@ -16,7 +16,43 @@
       [items]="rutasF1"
       [desde]="filtroForm.get('rutaDesde')"
       [hasta]="filtroForm.get('rutaHasta')"
+      pista="Para una sola ruta basta llenar Desde. Para todas las semanas de un vendedor use el filtro Vendedor."
     ></app-rango-f1>
+
+    <fieldset class="grupo vendedor mb-3">
+      <legend>Vendedor</legend>
+      <div class="row g-2 align-items-start">
+        <div class="col-5 col-sm-4">
+          <mat-form-field appearance="outline" class="full">
+            <input
+              matInput
+              formControlName="vendedor"
+              placeholder="F1 para buscar"
+              style="text-transform: uppercase"
+              (keydown.f1)="$event.preventDefault(); buscarVendedor()"
+            />
+            <button
+              *ngIf="filtroForm.value.vendedor"
+              mat-icon-button
+              matSuffix
+              type="button"
+              (click)="limpiarVendedor()"
+              matTooltip="Quitar"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+            <button mat-icon-button matSuffix type="button" (click)="buscarVendedor()" matTooltip="Buscar (F1)">
+              <mat-icon>search</mat-icon>
+            </button>
+          </mat-form-field>
+        </div>
+        <div class="col-7 col-sm-8">
+          <mat-form-field appearance="outline" class="full">
+            <input matInput [value]="nombreVendedor()" readonly tabindex="-1" />
+          </mat-form-field>
+        </div>
+      </div>
+    </fieldset>
 
     <app-rango-f1
       titulo="Razón Visita"
@@ -113,7 +149,10 @@
   <table mat-table [dataSource]="resultados" matSort>
     <ng-container matColumnDef="ruta">
       <th mat-header-cell *matHeaderCellDef mat-sort-header>Ruta</th>
-      <td mat-cell *matCellDef="let u">{{ u.ruta }}</td>
+      <td mat-cell *matCellDef="let u">
+        <strong>{{ u.ruta }}</strong>
+        <div class="ruta-detalle" *ngIf="u.rutaDetalle">{{ u.rutaDetalle }}</div>
+      </td>
     </ng-container>
     <ng-container matColumnDef="cliente">
       <th mat-header-cell *matHeaderCellDef mat-sort-header>Cliente</th>
@@ -128,8 +167,16 @@
       <td mat-cell class="fr-center" *matCellDef="let u">{{ fmtFecha(u.inicio) }}</td>
     </ng-container>
     <ng-container matColumnDef="hora">
-      <th mat-header-cell class="fr-center" *matHeaderCellDef mat-sort-header>Hora</th>
+      <th mat-header-cell class="fr-center" *matHeaderCellDef mat-sort-header>Hora Inicio</th>
       <td mat-cell class="fr-center" *matCellDef="let u">{{ fmtHora(u.inicio) }}</td>
+    </ng-container>
+    <ng-container matColumnDef="horaFin">
+      <th mat-header-cell class="fr-center" *matHeaderCellDef mat-sort-header>Hora Fin</th>
+      <td mat-cell class="fr-center" *matCellDef="let u">{{ u.fin ? fmtHora(u.fin) : "—" }}</td>
+    </ng-container>
+    <ng-container matColumnDef="duracion">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header class="numero">Duración (min)</th>
+      <td mat-cell *matCellDef="let u" class="numero">{{ u.duracion ?? "—" }}</td>
     </ng-container>
     <ng-container matColumnDef="razon">
       <th mat-header-cell *matHeaderCellDef mat-sort-header>Razón</th>

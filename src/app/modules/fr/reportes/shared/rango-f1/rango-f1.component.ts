@@ -20,6 +20,8 @@ export class RangoF1Component {
   @Input() items: IF1Item[] = [];
   @Input() desde!: AbstractControl | null;
   @Input() hasta!: AbstractControl | null;
+  /** Texto de ayuda opcional debajo del rango. */
+  @Input() pista = "";
 
   control(c: AbstractControl | null): FormControl {
     return c as FormControl;
@@ -29,6 +31,10 @@ export class RangoF1Component {
     const codigo = String(c?.value ?? "").trim();
     if (!codigo) return "";
     return this.items.find((i) => i.codigo === codigo)?.nombre ?? "(no existe)";
+  }
+
+  limpiar(c: AbstractControl | null): void {
+    c?.setValue("");
   }
 
   buscar(c: AbstractControl | null): void {
