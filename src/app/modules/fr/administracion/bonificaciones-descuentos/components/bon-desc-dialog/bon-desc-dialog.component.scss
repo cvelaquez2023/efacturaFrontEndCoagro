@@ -101,3 +101,25 @@
     font-size: 12.5px;
   }
 }
+
+.lista-productos {
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  margin: 4px 0 8px;
+}
+.lista-productos-enc {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 8px;
+  border-bottom: 1px solid #eee;
+  font-size: 13px;
+}
+.lista-productos-items {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px 8px;
+  font-size: 13px;
+}

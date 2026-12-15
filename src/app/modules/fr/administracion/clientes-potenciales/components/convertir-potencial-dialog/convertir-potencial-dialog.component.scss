@@ -1,0 +1,47 @@
+.dialogo {
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    mat-icon {
+      color: #c62828;
+    }
+  }
+
+  .potencial {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: #5f6368;
+
+    strong {
+      color: #1b2a5c;
+      font-size: 14px;
+    }
+  }
+
+  .codigo,
+  .alias {
+    color: #5f6368;
+  }
+
+  .campo {
+    width: 100%;
+    margin-bottom: 6px;
+  }
+
+  .progreso {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #eef7ea;
+    color: #1e6b3a;
+    font-size: 13px;
+  }
+
+  [mat-dialog-actions] {
+    gap: 8px;
+  }
+}

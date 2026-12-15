@@ -1,28 +1,21 @@
 import { NgModule } from "@angular/core";
-import { CommonModule } from "@angular/common";
-import { FormsModule, ReactiveFormsModule } from "@angular/forms";
 import { RouterModule, Routes } from "@angular/router";
-import { AngularMaterialModule } from "@app/angular-material-modulo";
-import { AuthGuard } from "@app/guards/auth.guard";
-import { CondicionesComercialesSharedModule } from "../condiciones-comerciales-shared/condiciones-comerciales-shared.module";
-import { MatProgressBarModule } from "@angular/material/progress-bar";
-import { CondicionesClientePageComponent } from "./pages/condiciones-cliente-page/condiciones-cliente-page.component";
-import { ImportarCondicionesComponent } from "./pages/importar-condiciones/importar-condiciones.component";
+import { PATHS_FR_PAGES } from "@app/config/path-page-fr";
 
+/**
+ * Condiciones Especiales por Cliente ahora es una pestaña de Ofertas y Descuentos → Bonificaciones y
+ * Descuentos (CondicionesClienteSharedModule). Esta ruta queda solo para que los enlaces viejos sigan
+ * funcionando: redirige a esa pestaña.
+ */
 const routes: Routes = [
-  { path: "", component: CondicionesClientePageComponent, canActivate: [AuthGuard] },
+  {
+    path: "",
+    pathMatch: "full",
+    redirectTo: `${PATHS_FR_PAGES.bonificacionesDescuentos.withSlash}?tab=condiciones`,
+  },
 ];
 
 @NgModule({
-  declarations: [CondicionesClientePageComponent, ImportarCondicionesComponent],
-  imports: [
-    CommonModule,
-    RouterModule.forChild(routes),
-    FormsModule,
-    ReactiveFormsModule,
-    AngularMaterialModule,
-    CondicionesComercialesSharedModule,
-    MatProgressBarModule,
-  ],
+  imports: [RouterModule.forChild(routes)],
 })
 export class CondicionesClienteModule {}

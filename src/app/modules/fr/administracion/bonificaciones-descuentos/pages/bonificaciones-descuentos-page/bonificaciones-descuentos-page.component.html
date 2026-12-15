@@ -3,9 +3,10 @@
   <p class="intro">
     Descuentos y bonificaciones que la handheld aplica al vender, por rango de cantidades y de fechas. No puede haber
     dos registros del mismo cliente y artículo cuyos rangos se crucen. Los de línea de negocio (Agrícola, Veterinaria 1 y 2)
-    se guardan uno por cada cliente de las rutas de los vendedores de esa línea.
+    se guardan uno por cada cliente de las rutas de los vendedores de esa línea. En la última pestaña están las
+    condiciones especiales por cliente (descuento máximo o precio especial autorizado).
   </p>
-  <mat-tab-group animationDuration="0ms">
+  <mat-tab-group animationDuration="0ms" [(selectedIndex)]="tab" (selectedIndexChange)="cambioTab($event)">
     <mat-tab *ngFor="let c of configs">
       <ng-template mat-tab-label>
         <mat-icon class="icono-tab">{{ c.icono }}</mat-icon>{{ c.titulo }}
@@ -13,6 +14,16 @@
       <ng-template matTabContent>
         <app-tabla-linea-negocio *ngIf="c.porLineaNegocio" [config]="c"></app-tabla-linea-negocio>
         <app-tabla-bon-desc *ngIf="!c.porLineaNegocio" [config]="c"></app-tabla-bon-desc>
+      </ng-template>
+    </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <mat-icon class="icono-tab">verified</mat-icon>Condiciones especiales por cliente
+      </ng-template>
+      <ng-template matTabContent>
+        <div class="mt-3">
+          <app-condiciones-cliente-page [embebido]="true"></app-condiciones-cliente-page>
+        </div>
       </ng-template>
     </mat-tab>
   </mat-tab-group>

@@ -1,6 +1,7 @@
-<div class="fr-page">
+<div [class.fr-page]="!embebido">
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-  <h2 class="fr-title mb-0">Condiciones Especiales por Cliente</h2>
+  <h2 class="fr-title mb-0" *ngIf="!embebido">Condiciones Especiales por Cliente</h2>
+  <span *ngIf="embebido"></span>
   <div class="d-flex gap-2 flex-wrap">
     <button mat-stroked-button type="button" color="primary" (click)="abrirImportar()">
       <mat-icon>upload_file</mat-icon> Importar Excel
@@ -47,6 +48,11 @@
             <mat-button-toggle-group formControlName="para" aria-label="Para" class="para-toggle">
               <mat-button-toggle value="C"><mat-icon>person</mat-icon> Un cliente</mat-button-toggle>
               <mat-button-toggle value="K"><mat-icon>groups</mat-icon> Tipo de cliente</mat-button-toggle>
+              <mat-button-toggle value="T" [disabled]="clase !== 'B'" title="Solo para bonificaciones"><mat-icon>public</mat-icon> Todos los clientes</mat-button-toggle>
+            </mat-button-toggle-group>
+            <mat-button-toggle-group [value]="clase" (change)="cambiarClase($event.value)" [disabled]="enEdicion" aria-label="Qué agregar" class="para-toggle ms-md-3 mt-2 mt-md-0">
+              <mat-button-toggle value="C"><mat-icon>percent</mat-icon> Descuento o precio especial</mat-button-toggle>
+              <mat-button-toggle value="B"><mat-icon>redeem</mat-icon> Bonificación (compre y lleve)</mat-button-toggle>
             </mat-button-toggle-group>
           </div>
 
@@ -61,7 +67,11 @@
             </mat-form-field>
           </div>
 
-          <div class="col-12" [hidden]="para === 'K'">
+          <div class="col-12 texto-ayuda" *ngIf="para === 'T'">
+            La bonificación aplica a todos los clientes de todas las rutas.
+          </div>
+
+          <div class="col-12" [hidden]="para === 'K' || para === 'T'">
             <app-buscador-erp
               #buscadorCliente
               tipo="cliente"
@@ -75,6 +85,7 @@
             </div>
           </div>
 
+          <ng-container *ngIf="clase === 'C'">
           <div class="col-12 col-md-4">
             <mat-form-field appearance="outline" class="campo">
               <mat-label>Aplica a</mat-label>
@@ -152,6 +163,7 @@
               <mat-error>Entero mayor a cero</mat-error>
             </mat-form-field>
           </div>
+          </ng-container>
           <div class="col-6 col-lg-2">
             <mat-form-field appearance="outline" class="campo">
               <mat-label>Vigente desde</mat-label>
@@ -166,7 +178,7 @@
             </mat-form-field>
           </div>
 
-          <div class="col-12" *ngIf="form.errors?.['unoDeDos'] && (form.get('descuentoMax')?.touched || form.get('precioEspecial')?.touched)">
+          <div class="col-12" *ngIf="clase === 'C' && form.errors?.['unoDeDos'] && (form.get('descuentoMax')?.touched || form.get('precioEspecial')?.touched)">
             <div class="error-campo">
               {{ alcance === "A" ? "Indique el descuento máximo o el precio especial (solo uno)." : "Indique el descuento máximo." }}
             </div>
@@ -187,7 +199,7 @@
         </div>
 
         <!-- Productos de la línea / texto -->
-        <div class="productos" *ngIf="alcance !== 'A' && (cargandoArticulos || articulosAlcance.length || form.get('valor')?.value)">
+        <div class="productos" *ngIf="clase === 'C' && alcance !== 'A' && (cargandoArticulos || articulosAlcance.length || form.get('valor')?.value)">
           <div class="productos-encabezado">
             <div>
               <strong>Productos de {{ alcance === "L" ? "la línea" : "“" + nombreValor + "”" }}
@@ -241,6 +253,115 @@
           </div>
         </div>
 
+        <!-- ============================== Bonificación (compre y lleve) -->
+        <ng-container *ngIf="clase === 'B'">
+          <div class="bloque mt-3">
+            <div class="bloque-titulo">
+              <span>Productos que hay que comprar</span>
+              <span class="d-flex gap-2 flex-wrap">
+                <button mat-button type="button" color="primary" (click)="agregarConPromocion()" *ngIf="conPromocionEnLinea.length"
+                  matTooltip="Agrega los productos de esta línea que tienen una promoción de bonificación vigente">
+                  <mat-icon>playlist_add</mat-icon> Agregar los que tienen promoción ({{ conPromocionEnLinea.length }})
+                </button>
+                <button mat-stroked-button type="button" color="primary" (click)="agregarCompra()" [disabled]="!lineaBonif">
+                  <mat-icon>add</mat-icon> Producto
+                </button>
+              </span>
+            </div>
+            <div class="row g-2">
+              <div class="col-12 col-md-6">
+                <mat-form-field appearance="outline" class="campo">
+                  <mat-label>Línea</mat-label>
+                  <mat-select [ngModel]="lineaBonif" (ngModelChange)="elegirLineaBonif($event)" [ngModelOptions]="{ standalone: true }">
+                    <mat-option *ngFor="let l of lineas" [value]="l.codigo">{{ l.nombre }} <small class="text-muted">({{ l.codigo }})</small></mat-option>
+                  </mat-select>
+                  <mat-hint>Ej. la línea donde están los Credelio. En «Artículo» se listan todos sus productos.</mat-hint>
+                </mat-form-field>
+              </div>
+            </div>
+            <mat-progress-bar mode="indeterminate" *ngIf="cargandoArticulos"></mat-progress-bar>
+            <ng-container *ngIf="lineaBonif && !cargandoArticulos">
+              <div class="fila-producto" *ngFor="let fila of compra; let i = index">
+                <div class="row g-2 align-items-start">
+                  <div class="col-12 col-md-9">
+                    <app-select-buscable
+                      etiqueta="Artículo"
+                      textoTodos="Elija un artículo"
+                      placeholder="Escriba para buscar en la línea…"
+                      [opciones]="opcionesLinea"
+                      [ngModel]="fila.articulo"
+                      (ngModelChange)="elegirCompra(i, $event)"
+                      [ngModelOptions]="{ standalone: true }"
+                    ></app-select-buscable>
+                  </div>
+                  <div class="col-8 col-md-2">
+                    <mat-form-field appearance="outline" class="campo">
+                      <mat-label>Por cada</mat-label>
+                      <input matInput type="number" min="1" step="1" [(ngModel)]="fila.porCada" [ngModelOptions]="{ standalone: true }" />
+                    </mat-form-field>
+                  </div>
+                  <div class="col-4 col-md-1 d-flex justify-content-end">
+                    <button mat-icon-button color="warn" type="button" (click)="quitarCompra(i)" matTooltip="Quitar producto" aria-label="Quitar producto">
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <p class="texto-ayuda" *ngIf="compraSinPromocion.length">
+                Sin promoción de bonificación vigente: {{ nombresProductos(compraSinPromocion) }}. No dan regalos.
+              </p>
+            </ng-container>
+          </div>
+
+          <div class="bloque mt-3">
+            <div class="bloque-titulo">
+              <span>Productos que se regalan</span>
+              <button mat-stroked-button type="button" color="primary" (click)="agregarRegaloFila()" [disabled]="!regalosValidos.length">
+                <mat-icon>add</mat-icon> Regalo
+              </button>
+            </div>
+            <p class="texto-ayuda">
+              Solo se muestran los regalos de las promociones de bonificación vigentes que incluyen los productos elegidos
+              (con su cantidad y «por cada» de la promoción). Proporcional: por cada «Por cada» unidades de un producto se
+              regala la cantidad indicada de cada regalo.
+            </p>
+            <div class="productos-vacio" *ngIf="!regalosValidos.length">
+              {{ compra[0]?.articulo ? "Ninguna promoción de bonificación vigente incluye los productos elegidos. Créela en Promociones y Descuentos de Temporada." : "Elija primero los productos que hay que comprar." }}
+            </div>
+            <ng-container *ngIf="regalosValidos.length">
+              <div class="fila-producto" *ngFor="let r of regalosFilas; let i = index">
+                <div class="row g-2 align-items-start">
+                  <div class="col-12 col-md-8">
+                    <app-select-buscable
+                      etiqueta="Artículo que se regala"
+                      textoTodos="Elija el regalo"
+                      [opciones]="opcionesRegalo"
+                      [ngModel]="r.articulo"
+                      (ngModelChange)="elegirRegaloFila(i, $event)"
+                      [ngModelOptions]="{ standalone: true }"
+                    ></app-select-buscable>
+                  </div>
+                  <div class="col-8 col-md-3">
+                    <mat-form-field appearance="outline" class="campo">
+                      <mat-label>Cantidad gratis</mat-label>
+                      <input matInput type="number" min="1" step="1" [(ngModel)]="r.cantidad" [ngModelOptions]="{ standalone: true }" />
+                    </mat-form-field>
+                  </div>
+                  <div class="col-4 col-md-1 d-flex justify-content-end">
+                    <button mat-icon-button color="warn" type="button" (click)="quitarRegaloFila(i)" matTooltip="Quitar regalo" aria-label="Quitar regalo">
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
+            <p class="texto-ayuda">
+              Si deja «Vigente hasta» vacío, la bonificación vence cuando vence la promoción de la que sale el regalo.
+              La handheld cuenta cada presentación por separado (no suma presentaciones distintas para llegar a «Por cada»).
+            </p>
+          </div>
+        </ng-container>
+
         <div class="progreso" *ngIf="guardando && progreso.total">
           Guardando {{ progreso.hechos }} de {{ progreso.total }}…
           <mat-progress-bar mode="determinate" [value]="(progreso.hechos / progreso.total) * 100"></mat-progress-bar>
@@ -252,6 +373,8 @@
             {{
               guardando
                 ? "Guardando…"
+                : clase === "B"
+                ? (enEdicion ? "Guardar cambios" : "Agregar bonificación")
                 : alcance !== "A" && articulosAlcance.length && !todosMarcados && para === "K"
                 ? (enEdicion ? "Guardar cambios" : "Agregar condición") + " (" + seleccionados.length + " productos)"
                 : alcance !== "A" && articulosAlcance.length && !todosMarcados
@@ -273,7 +396,7 @@
   <mat-tab>
     <ng-template mat-tab-label>
       <mat-icon class="icono-tab">list_alt</mat-icon>
-      Condiciones creadas ({{ todas.length + promosTipo.length }})
+      Condiciones creadas ({{ todas.length + promosTipo.length + bonifEspeciales.length }})
     </ng-template>
 
     <div class="fr-card fr-toolbar filtros mt-3">
@@ -301,6 +424,28 @@
         </div>
       </div>
     </div>
+
+    <ng-container *ngIf="bonifEspecialesFiltradas.length">
+      <div class="resumen-lista">Bonificaciones especiales · {{ bonifEspecialesFiltradas.length }}</div>
+      <div class="tarjeta-cliente tarjeta-tipo">
+        <div class="condicion" *ngFor="let p of bonifEspecialesFiltradas" [class.apagada]="p.ESTADO === 'VENCIDA' || p.ESTADO === 'INACTIVA'"
+          [class.en-edicion]="editandoPromo?.ID === p.ID">
+          <div class="condicion-texto">
+            <strong>{{ destinoTexto(p) }}</strong> · {{ describirPromo(p) }}
+            <span class="estado {{ p.ESTADO }}">{{ nombreEstado[p.ESTADO] }}</span>
+          </div>
+          <div class="condicion-acciones">
+            <button mat-icon-button type="button" color="primary" (click)="editarBonif(p)" matTooltip="Editar" aria-label="Editar">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button mat-icon-button type="button" (click)="alternarPromo(p)" [matTooltip]="p.ACTIVA === 'S' ? 'Desactivar' : 'Activar'">
+              <mat-icon>{{ p.ACTIVA === "S" ? "toggle_on" : "toggle_off" }}</mat-icon>
+            </button>
+            <button mat-stroked-button color="warn" type="button" class="btn-quitar" (click)="quitarPromo(p)">Quitar</button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
 
     <ng-container *ngIf="gruposTipo.length">
       <div class="resumen-lista">Por tipo de cliente · {{ totalTipoFiltradas }} condición(es)</div>
@@ -378,7 +523,7 @@
       </div>
     </div>
 
-    <div class="vacio" *ngIf="!cargando && grupos.length === 0 && gruposTipo.length === 0">
+    <div class="vacio" *ngIf="!cargando && grupos.length === 0 && gruposTipo.length === 0 && bonifEspecialesFiltradas.length === 0">
       No hay condiciones que coincidan con los filtros.
     </div>
   </mat-tab>

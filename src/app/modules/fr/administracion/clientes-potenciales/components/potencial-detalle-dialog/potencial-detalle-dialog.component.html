@@ -1,0 +1,37 @@
+<div class="fr-page dialogo">
+  <h2 mat-dialog-title>
+    <mat-icon>person_search</mat-icon>
+    {{ nombre }}
+    <span class="etiqueta">Cliente potencial · {{ p.COD_CLT }}</span>
+  </h2>
+
+  <div mat-dialog-content>
+    <div class="cargando" *ngIf="cargando"><mat-spinner diameter="22"></mat-spinner> Actualizando datos…</div>
+
+    <section class="grupo" *ngFor="let g of grupos">
+      <h3><mat-icon>{{ g.icono }}</mat-icon>{{ g.titulo }}</h3>
+      <div class="datos">
+        <div *ngFor="let c of g.campos" [class.ancho]="c.ancho">
+          <span>{{ c.etiqueta }}</span>
+          <strong [class.vacio]="c.valor === '—'">{{ c.valor }}</strong>
+        </div>
+      </div>
+      <div class="mapa" *ngIf="g.titulo === 'Ubicación'">
+        <button mat-stroked-button type="button" color="primary" *ngIf="p.MAPA; else sinMapa" (click)="abrirMapa()">
+          <mat-icon>map</mat-icon> Ver en mapa
+        </button>
+        <ng-template #sinMapa><span class="sin-mapa">Sin coordenadas registradas</span></ng-template>
+      </div>
+    </section>
+  </div>
+
+  <div mat-dialog-actions align="end">
+    <button mat-stroked-button type="button" mat-dialog-close>Cerrar</button>
+    <button mat-stroked-button type="button" color="warn" [disabled]="rechazando" (click)="rechazar()">
+      <mat-icon>person_remove</mat-icon> {{ rechazando ? "Rechazando…" : "Rechazar" }}
+    </button>
+    <button mat-raised-button type="button" color="primary" [disabled]="rechazando" (click)="convertir()">
+      <mat-icon>how_to_reg</mat-icon> Convertir
+    </button>
+  </div>
+</div>

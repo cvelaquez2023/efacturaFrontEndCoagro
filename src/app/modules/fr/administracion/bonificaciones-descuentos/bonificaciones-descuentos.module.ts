@@ -11,10 +11,11 @@ import { BonificacionesDescuentosPageComponent } from "./pages/bonificaciones-de
 import { TablaBonDescComponent } from "./components/tabla-bon-desc/tabla-bon-desc.component";
 import { TablaLineaNegocioComponent } from "./components/tabla-linea-negocio/tabla-linea-negocio.component";
 import { BonDescDialogComponent } from "./components/bon-desc-dialog/bon-desc-dialog.component";
+import { CondicionesClienteSharedModule } from "../condiciones-cliente/condiciones-cliente-shared.module";
 
 const routes: Routes = [{ path: "", component: BonificacionesDescuentosPageComponent, canActivate: [AuthGuard] }];
 
-/** FR → Administración → Bonificaciones y Descuentos (DESCUENTO_/BONIFICACION_ CLIART y NIVEL). */
+/** FR → Ofertas y Descuentos → Bonificaciones y Descuentos (DESCUENTO_/BONIFICACION_ CLIART y NIVEL + condiciones por cliente). */
 @NgModule({
   declarations: [TablaLineaNegocioComponent, BonificacionesDescuentosPageComponent, TablaBonDescComponent, BonDescDialogComponent],
   imports: [
@@ -26,6 +27,7 @@ const routes: Routes = [{ path: "", component: BonificacionesDescuentosPageCompo
     CondicionesComercialesSharedModule,
     MetasSharedModule,
     MatProgressBarModule,
+    CondicionesClienteSharedModule,
   ],
 })
 export class BonificacionesDescuentosModule {}
