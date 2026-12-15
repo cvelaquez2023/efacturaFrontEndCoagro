@@ -315,6 +315,13 @@ const routes: Routes = [
         (m) => m.ConsultaPreciosModule
       ),
   },
+  {
+    path: PATHS_FR_PAGES.clientesPotenciales.onLyPath,
+    loadChildren: () =>
+      import("../fr/administracion/clientes-potenciales/clientes-potenciales.module").then(
+        (m) => m.ClientesPotencialesModule
+      ),
+  },
   //Acerca de
   {
     path: PATHS_FR_PAGES.acercaDe.onLyPath,

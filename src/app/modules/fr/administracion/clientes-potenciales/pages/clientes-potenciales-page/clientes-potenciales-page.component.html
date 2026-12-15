@@ -1,0 +1,89 @@
+<div class="fr-page potenciales">
+  <h2 class="fr-title">Clientes potenciales</h2>
+  <p class="intro">
+    Clientes provisionales que registran los vendedores desde la app (todavía no existen en Softland). Con ellos el vendedor solo
+    hace visitas y cotizaciones. Después de crear el cliente en Softland, use <strong>Convertir</strong> e indique el código real:
+    se le pasan su ruta, día, visitas y cotizaciones. <strong>Rechazar</strong> lo borra de la ruta del vendedor.
+  </p>
+
+  <div class="fr-card filtros">
+    <div class="row g-2 align-items-start">
+      <div class="col-12 col-md-6">
+        <mat-form-field appearance="outline" floatLabel="always">
+          <mat-label>Buscar</mat-label>
+          <input matInput [(ngModel)]="filtro.q" (ngModelChange)="escribio($event || '')" (keyup.enter)="buscar()" autocomplete="off"
+            placeholder="Código provisional, nombre, alias, razón social, NIT o NRC" />
+          <mat-icon matSuffix>search</mat-icon>
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-3">
+        <mat-form-field appearance="outline" floatLabel="always">
+          <mat-label>Ruta</mat-label>
+          <mat-select [(ngModel)]="filtro.ruta" (selectionChange)="buscar()">
+            <mat-option [value]="null">Todas</mat-option>
+            <mat-option *ngFor="let r of rutas" [value]="r">{{ r }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="col-6 col-md-3 acciones">
+        <button mat-stroked-button type="button" (click)="limpiar()">Limpiar</button>
+        <span class="total-pendientes"><strong>{{ total }}</strong> pendiente(s)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="fr-table-wrap">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Código provisional</th>
+          <th>Nombre / razón social</th>
+          <th>NIT</th>
+          <th>Ruta y día</th>
+          <th>Vendedor</th>
+          <th class="centro">Visitas</th>
+          <th class="centro">Cotizaciones</th>
+          <th class="centro">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let p of filas">
+          <td><a class="enlace" (click)="verDetalle(p)">{{ p.COD_CLT }}</a></td>
+          <td>
+            <div class="nombre">{{ nombre(p) }}</div>
+            <div class="codigo" *ngIf="p.RAZONSOCIAL && p.RAZONSOCIAL !== p.NOM_CLT">{{ p.RAZONSOCIAL }}</div>
+            <div class="codigo" *ngIf="p.ALIAS && p.ALIAS !== p.NOM_CLT">{{ p.ALIAS }}</div>
+          </td>
+          <td>{{ valor(p.NIT) }}</td>
+          <td>
+            <div class="nombre">{{ valor(p.RUTA) }}</div>
+            <div class="codigo">{{ nombreDia(p.DIA) || "—" }}</div>
+          </td>
+          <td>
+            <div>{{ valor(p.AGENTE_NOMBRE || p.AGENTE) }}</div>
+            <div class="codigo" *ngIf="p.HANDHELD">{{ p.HANDHELD }}</div>
+          </td>
+          <td class="centro">{{ p.VISITAS ?? 0 }}</td>
+          <td class="centro">{{ p.COTIZACIONES ?? 0 }}</td>
+          <td class="centro acciones-fila">
+            <button mat-icon-button type="button" matTooltip="Ver detalle" (click)="verDetalle(p)">
+              <mat-icon>visibility</mat-icon>
+            </button>
+            <button mat-icon-button type="button" color="primary" matTooltip="Convertir a cliente de Softland"
+              [disabled]="rechazando === p.COD_CLT" (click)="convertir(p)">
+              <mat-icon>how_to_reg</mat-icon>
+            </button>
+            <button mat-icon-button type="button" color="warn" matTooltip="Rechazar" [disabled]="rechazando === p.COD_CLT" (click)="rechazar(p)">
+              <mat-icon>person_remove</mat-icon>
+            </button>
+          </td>
+        </tr>
+        <tr *ngIf="!filas.length">
+          <td colspan="8" class="vacio">{{ cargando ? "Consultando…" : "No hay clientes potenciales pendientes." }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <mat-paginator [length]="total" [pageIndex]="page - 1" [pageSize]="limit" [pageSizeOptions]="[20, 50, 100]" showFirstLastButtons
+      (page)="pagina($event)"></mat-paginator>
+  </div>
+</div>

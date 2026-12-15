@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild } from "@angular/core";
+import { Component, Input, OnInit, ViewChild } from "@angular/core";
 import { MatDialog } from "@angular/material/dialog";
 import { ImportarCondicionesComponent } from "../importar-condiciones/importar-condiciones.component";
 import { BuscadorErpComponent } from "../../../condiciones-comerciales-shared/buscador-erp/buscador-erp.component";
@@ -29,11 +29,43 @@ import {
 } from "../../../condiciones-comerciales-shared/condiciones-comerciales.model";
 import { CondicionClienteApiService } from "../../service/condicion-cliente-api.service";
 import { PromocionApiService } from "../../../promociones/service/promocion-api.service";
+import { IOpcionBuscable } from "@app/modules/metas/metas-shared/select-buscable/select-buscable.component";
 
 /** Marca de las promociones que se crean desde aquí como "condición por tipo de cliente". */
 const MARCA_TIPO = "Condición especial por tipo de cliente";
 /** Las promociones exigen fecha fin: "sin vencimiento" se guarda así. */
 const SIN_VENCIMIENTO = "2099-12-31";
+/**
+ * Marca de las bonificaciones (promociones TIPO B) que se crean desde aquí para un cliente o un tipo de
+ * cliente. Se guardan como promoción porque la handheld baja las promociones (/fr/sync/promociones…)
+ * y no las condiciones.
+ */
+const MARCA_BONIF = "Bonificación especial (Condiciones por cliente)";
+
+/** Fila de "Productos que hay que comprar". */
+interface IFilaCompra {
+  articulo: string | null;
+  porCada: number | null;
+}
+
+/** Fila de "Productos que se regalan". */
+interface IFilaRegalo {
+  articulo: string | null;
+  cantidad: number | null;
+}
+
+/** Regalo válido: lo da una promoción de bonificación vigente que incluye algún producto elegido. */
+interface IRegaloValido {
+  articulo: string;
+  descripcion: string;
+  /** Cantidad gratis y "por cada" de la promoción (sugeridos al elegirlo). */
+  cantidad: number;
+  porCada: number;
+  promo: IPromocion;
+}
+
+/** Descuento máximo / precio especial (C) o bonificación compre y lleve (B). */
+type Clase = "C" | "B";
 
 interface IGrupoTipo {
   tipo: string;
@@ -54,6 +86,8 @@ interface IGrupoCliente {
 interface IArticuloSel {
   codigo: string;
   nombre: string;
+  /** CLASIFICACION_3 (línea), para saber qué promociones de línea lo incluyen. */
+  linea: string;
   sel: boolean;
 }
 
@@ -72,7 +106,8 @@ const fechasEnOrden = (grupo: AbstractControl): ValidationErrors | null => {
 };
 
 const CONCURRENCIA = 4;
-type Para = "C" | "K";
+/** C un cliente, K tipo de cliente, T todos los clientes (solo bonificaciones). */
+type Para = "C" | "K" | "T";
 const TAB_AGREGAR = 0;
 const TAB_CREADAS = 1;
 
@@ -98,6 +133,8 @@ const TAB_CREADAS = 1;
   ],
 })
 export class CondicionesClientePageComponent implements OnInit {
+  /** Dentro de la pestaña de Bonificaciones y Descuentos: sin título propio ni marco de página. */
+  @Input() embebido = false;
   constructor(
     private _fb: FormBuilder,
     private _snotify: SnotifyService,
@@ -122,6 +159,23 @@ export class CondicionesClientePageComponent implements OnInit {
   editandoPromo: IPromocion | null = null;
   tiposCliente: ICodigoNombre[] = [];
   promosTipo: IPromocion[] = [];
+  /** Promociones de bonificación activas y vigentes (o programadas): de ahí salen los regalos disponibles. */
+  promosBonif: IPromocion[] = [];
+  /** Bonificaciones especiales creadas desde aquí (MARCA_BONIF). */
+  bonifEspeciales: IPromocion[] = [];
+
+  /** Qué se agrega: condición de descuento / precio, o bonificación (compre y lleve). */
+  clase: Clase = "C";
+  /** Bonificación: línea de la que salen los productos que hay que comprar. */
+  lineaBonif = "";
+  compra: IFilaCompra[] = [{ articulo: null, porCada: null }];
+  regalosFilas: IFilaRegalo[] = [{ articulo: null, cantidad: null }];
+  /** Artículos de la línea elegida, para el selector con buscador. */
+  opcionesLinea: IOpcionBuscable[] = [];
+  private _artsLinea = new Map<string, IArticuloSel>();
+  /** Regalos que dan las promociones de los productos elegidos (lo único que se puede regalar). */
+  regalosValidos: IRegaloValido[] = [];
+  opcionesRegalo: IOpcionBuscable[] = [];
   gruposTipo: IGrupoTipo[] = [];
   guardando = false;
   progreso = { hechos: 0, total: 0 };
@@ -220,9 +274,10 @@ export class CondicionesClientePageComponent implements OnInit {
   /** Cliente o tipo de cliente: cambia qué campo es obligatorio. Con tipo no se listan productos. */
   private _ajustarPara(): void {
     const porTipo = this.para === "K";
+    const todos = this.para === "T";
     const cliente = this.form.get("cliente")!;
     const tipo = this.form.get("tipoCliente")!;
-    cliente.setValidators(porTipo ? null : Validators.required);
+    cliente.setValidators(porTipo || todos ? null : Validators.required);
     tipo.setValidators(porTipo ? Validators.required : null);
     cliente.updateValueAndValidity({ emitEvent: false });
     tipo.updateValueAndValidity({ emitEvent: false });
@@ -256,7 +311,12 @@ export class CondicionesClientePageComponent implements OnInit {
                 : a.DESCRIPCION.toUpperCase().includes(valor)
             )
             .sort((a, b) => a.DESCRIPCION.localeCompare(b.DESCRIPCION))
-            .map((a) => ({ codigo: a.ARTICULO, nombre: a.DESCRIPCION, sel: !this._preseleccion || this._preseleccion.has(a.ARTICULO) }));
+            .map((a) => ({
+              codigo: a.ARTICULO,
+              nombre: a.DESCRIPCION,
+              linea: a.CLASIFICACION_3 || "",
+              sel: !this._preseleccion || this._preseleccion.has(a.ARTICULO),
+            }));
           this._preseleccion = null;
           this.filtroProductos = "";
         },
@@ -288,12 +348,340 @@ export class CondicionesClientePageComponent implements OnInit {
     return this.alcance === "L" ? this.lineas.find((l) => l.codigo === v)?.nombre || v : v.toUpperCase();
   }
 
+  // ------------------------------------------------------------ regalos según las promociones
+
+  // ------------------------------------------------------------ bonificación (compre y lleve)
+
+  cambiarClase(clase: Clase): void {
+    this.clase = clase;
+    // "Todos los clientes" solo existe para bonificaciones (las condiciones son por cliente o tipo).
+    if (clase === "C" && this.para === "T") this.form.get("para")!.setValue("C");
+  }
+
+  get nombreLineaBonif(): string {
+    return this.lineas.find((l) => l.codigo === this.lineaBonif)?.nombre || this.lineaBonif;
+  }
+
+  /** Línea nueva: se vacían las filas y se cargan sus artículos para el selector. */
+  elegirLineaBonif(linea: string): void {
+    this.lineaBonif = linea;
+    this.compra = [{ articulo: null, porCada: null }];
+    this.regalosFilas = [{ articulo: null, cantidad: null }];
+    this._cargarLineaBonif();
+  }
+
+  private _cargarLineaBonif(despues?: () => void): void {
+    if (!this.lineaBonif) {
+      this.opcionesLinea = [];
+      this._artsLinea.clear();
+      this._actualizarRegalos();
+      return;
+    }
+    this.cargandoArticulos = true;
+    this._catalogos
+      .todosLosArticulos()
+      .pipe(finalize(() => (this.cargandoArticulos = false)))
+      .subscribe({
+        next: (arts) => {
+          const linea = this.lineaBonif.toUpperCase();
+          const deLinea = arts
+            .filter((a) => (a.CLASIFICACION_3 || "").toUpperCase() === linea)
+            .sort((a, b) => a.DESCRIPCION.localeCompare(b.DESCRIPCION));
+          this._artsLinea = new Map(
+            deLinea.map((a) => [a.ARTICULO, { codigo: a.ARTICULO, nombre: a.DESCRIPCION, linea: a.CLASIFICACION_3 || "", sel: true }])
+          );
+          this.opcionesLinea = deLinea.map((a) => ({ valor: a.ARTICULO, texto: `${a.ARTICULO} · ${a.DESCRIPCION}` }));
+          despues?.();
+          this._actualizarRegalos();
+        },
+        error: (e: unknown) => this._error(mensajeErrorComercial(e, "No se pudieron cargar los productos")),
+      });
+  }
+
+  /** Mismo criterio que el backend (utils/precioFr.js): A código, L CLASIFICACION_3, T texto en el nombre. */
+  private _incluye(pp: IPromocion["productos"][number], a: IArticuloSel): boolean {
+    const v = String(pp.VALOR ?? "").trim().toUpperCase();
+    if (!v) return false;
+    if (pp.ALCANCE === "A") return a.codigo.toUpperCase() === v;
+    if (pp.ALCANCE === "L") return a.linea.toUpperCase() === v;
+    return a.nombre.toUpperCase().includes(v);
+  }
+
+  /** "Por cada" de la primera promoción de bonificación vigente que incluye el artículo. */
+  private _porCadaSugerido(codigo: string): number | null {
+    const art = this._artsLinea.get(codigo);
+    if (!art) return null;
+    for (const p of this.promosBonif) {
+      const regla = p.productos.find((pp) => this._incluye(pp, art));
+      if (regla) return Number(regla.CANTIDAD_MIN) || 1;
+    }
+    return null;
+  }
+
+  elegirCompra(i: number, codigo: string | number | null): void {
+    const fila = this.compra[i];
+    fila.articulo = codigo ? String(codigo) : null;
+    if (fila.articulo && !fila.porCada) fila.porCada = this._porCadaSugerido(fila.articulo);
+    this._actualizarRegalos();
+  }
+
+  agregarCompra(): void {
+    this.compra = [...this.compra, { articulo: null, porCada: null }];
+  }
+
+  quitarCompra(i: number): void {
+    this.compra = this.compra.filter((_, j) => j !== i);
+    if (!this.compra.length) this.compra = [{ articulo: null, porCada: null }];
+    this._actualizarRegalos();
+  }
+
+  /** Artículos de la línea que alguna promoción de bonificación vigente incluye. */
+  get conPromocionEnLinea(): IArticuloSel[] {
+    return [...this._artsLinea.values()].filter((a) => this.promosBonif.some((p) => p.productos.some((pp) => this._incluye(pp, a))));
+  }
+
+  /** Agrega de una vez los artículos de la línea que tienen promoción de bonificación. */
+  agregarConPromocion(): void {
+    const ya = new Set(this.compra.map((c) => c.articulo).filter(Boolean));
+    const nuevos = this.conPromocionEnLinea
+      .filter((a) => !ya.has(a.codigo))
+      .map((a) => ({ articulo: a.codigo, porCada: this._porCadaSugerido(a.codigo) }));
+    this.compra = [...this.compra.filter((c) => c.articulo), ...nuevos];
+    if (!this.compra.length) this.compra = [{ articulo: null, porCada: null }];
+    this._actualizarRegalos();
+  }
+
+  /** Regalos válidos: los de las promociones de bonificación vigentes que incluyen algún producto elegido. */
+  private _actualizarRegalos(): void {
+    const elegidos = this.compra
+      .map((c) => (c.articulo ? this._artsLinea.get(c.articulo) : undefined))
+      .filter((a): a is IArticuloSel => !!a);
+    const validos = new Map<string, IRegaloValido>();
+    for (const promo of this.promosBonif) {
+      const regla = promo.productos.find((pp) => elegidos.some((a) => this._incluye(pp, a)));
+      if (!regla) continue;
+      for (const b of promo.bonificados) {
+        const articulo = String(b.ARTICULO).trim();
+        if (validos.has(articulo)) continue;
+        validos.set(articulo, {
+          articulo,
+          descripcion: b.ARTICULO_DESCRIPCION || articulo,
+          cantidad: Number(b.CANTIDAD) || 1,
+          porCada: Number(regla.CANTIDAD_MIN) || 1,
+          promo,
+        });
+      }
+    }
+    this.regalosValidos = [...validos.values()].sort((a, b) => a.descripcion.localeCompare(b.descripcion));
+    this.opcionesRegalo = this.regalosValidos.map((r) => ({
+      valor: r.articulo,
+      texto: `${r.articulo} · ${r.descripcion} — ${r.cantidad} por cada ${r.porCada} (promoción ${r.promo.ID})`,
+    }));
+  }
+
+  elegirRegaloFila(i: number, codigo: string | number | null): void {
+    const fila = this.regalosFilas[i];
+    fila.articulo = codigo ? String(codigo) : null;
+    const valido = this.regalosValidos.find((r) => r.articulo === fila.articulo);
+    if (valido && !fila.cantidad) fila.cantidad = valido.cantidad;
+  }
+
+  agregarRegaloFila(): void {
+    this.regalosFilas = [...this.regalosFilas, { articulo: null, cantidad: null }];
+  }
+
+  quitarRegaloFila(i: number): void {
+    this.regalosFilas = this.regalosFilas.filter((_, j) => j !== i);
+    if (!this.regalosFilas.length) this.regalosFilas = [{ articulo: null, cantidad: null }];
+  }
+
+  /** Productos elegidos que ninguna promoción de bonificación vigente incluye. */
+  get compraSinPromocion(): { nombre: string }[] {
+    return this.compra
+      .map((c) => (c.articulo ? this._artsLinea.get(c.articulo) : undefined))
+      .filter((a): a is IArticuloSel => !!a)
+      .filter((a) => !this.promosBonif.some((p) => p.productos.some((pp) => this._incluye(pp, a))))
+      .map((a) => ({ nombre: a.nombre }));
+  }
+
+  /** Guarda la bonificación como promoción TIPO B para el cliente (DESTINO C) o el tipo de cliente (K). */
+  private _guardarBonificacion(): void {
+    const f = this.form.getRawValue();
+    const porTipo = f.para === "K";
+    const todos = f.para === "T";
+    if (!todos && (porTipo ? !f.tipoCliente : !f.cliente)) {
+      return this._aviso(porTipo ? "Elija el tipo de cliente" : "Seleccione un cliente de la lista");
+    }
+    if (!f.fechaInicio) return this._aviso("Indique la fecha de inicio");
+    if (f.fechaFin && f.fechaFin < f.fechaInicio) return this._aviso("La fecha fin no puede ser menor que la fecha de inicio");
+    const compra = this.compra.filter((c) => c.articulo);
+    if (!compra.length) return this._aviso("Agregue al menos un producto que hay que comprar");
+    if (new Set(compra.map((c) => c.articulo)).size !== compra.length) return this._aviso("Hay productos repetidos en «Productos que hay que comprar»");
+    if (compra.some((c) => !Number.isInteger(Number(c.porCada)) || Number(c.porCada) < 1)) {
+      return this._aviso("Indique «Por cada» (entero mayor a cero) en cada producto que hay que comprar");
+    }
+    const regalos = this.regalosFilas.filter((r) => r.articulo);
+    if (!regalos.length) return this._aviso("Agregue al menos un producto que se regala");
+    if (new Set(regalos.map((r) => r.articulo)).size !== regalos.length) return this._aviso("Hay regalos repetidos");
+    const noValido = regalos.find((r) => !this.regalosValidos.some((v) => v.articulo === r.articulo));
+    if (noValido) return this._aviso(`${noValido.articulo} no es un regalo válido según las promociones de los productos elegidos`);
+    if (regalos.some((r) => !Number.isInteger(Number(r.cantidad)) || Number(r.cantidad) < 1)) {
+      return this._aviso("Indique la cantidad gratis (entero mayor a cero) de cada regalo");
+    }
+
+    const valido = (a: string) => this.regalosValidos.find((v) => v.articulo === a)!;
+    // Sin "vigente hasta": vence cuando vence la primera de las promociones de las que salen los regalos.
+    const finPromos = regalos.map((r) => String(valido(r.articulo!).promo.FECHA_FIN).slice(0, 10)).sort()[0];
+    const quien: string = todos ? "Todos los clientes" : porTipo ? this.nombreTipo(f.tipoCliente) : f.clienteNombre || f.cliente;
+    const nombre = (c: string) => this._artsLinea.get(c)?.nombre || c;
+    const textoRegalo = regalos.map((r) => `${r.cantidad} ${valido(r.articulo!).descripcion}`).join(" + ");
+    // "Por cada 1 CREDELIO (cualquiera de 12 presentaciones) lleve 1 ASUNTOL…": deja claro que no hay que comprar todos.
+    const porCadas = [...new Set(compra.map((c) => Number(c.porCada)))];
+    let textoCompra: string;
+    if (compra.length === 1) {
+      textoCompra = nombre(compra[0].articulo!);
+    } else {
+      const primeras = compra.map((c) => nombre(c.articulo!).trim().split(/\s+/)[0].toUpperCase());
+      const comun = primeras.every((p) => p === primeras[0]) ? primeras[0] : "";
+      // Con "por cada" mayor a 1 la handheld no suma presentaciones distintas: se aclara en el título.
+      const mismo = porCadas.some((n) => n > 1);
+      textoCompra = comun
+        ? `${comun} (${mismo ? "de una misma presentación" : `cualquiera de ${compra.length} presentaciones`})`
+        : `${mismo ? "de un mismo producto" : `cualquiera de ${compra.length} productos`} de ${this.nombreLineaBonif}`;
+    }
+    const titulo =
+      porCadas.length === 1
+        ? `${quien} · Por cada ${porCadas[0]} ${textoCompra} lleve ${textoRegalo}`
+        : `${quien} · Compre ${textoCompra} y lleve ${textoRegalo}`;
+    const destino = porTipo
+      ? { tipo: "K" as const, valor: String(f.tipoCliente), descripcion: this.nombreTipo(f.tipoCliente) }
+      : { tipo: "C" as const, valor: String(f.cliente), descripcion: String(f.clienteNombre || "") };
+    const destinoPromo = todos ? ("T" as const) : destino.tipo;
+    const body: IPromocionBody = {
+      titulo: titulo.slice(0, 120),
+      descripcion: MARCA_BONIF,
+      tipo: "B",
+      fechaInicio: f.fechaInicio,
+      fechaFin: f.fechaFin || finPromos,
+      destino: destinoPromo,
+      activa: f.activa ? "S" : "N",
+      productos: compra.map((c) => ({
+        alcance: "A" as Alcance,
+        valor: c.articulo!,
+        valorDescripcion: nombre(c.articulo!),
+        cantidadMin: Number(c.porCada),
+        descuento: null,
+        precioEspecial: null,
+      })),
+      bonificados: regalos.map((r) => ({ articulo: r.articulo!, cantidad: Number(r.cantidad), descripcion: valido(r.articulo!).descripcion })),
+      destinos: todos ? [] : [destino],
+    };
+    const editando = this.editandoPromo;
+    const llamada = editando ? this._promos.updatePromocion(editando.ID, body) : this._promos.createPromocion(body);
+    this.guardando = true;
+    llamada.pipe(finalize(() => (this.guardando = false))).subscribe({
+      next: (r) => {
+        if (!r.success) return this._error(r.errors?.join(". ") || "No se pudo guardar");
+        this._snotify.success(editando ? "Bonificación actualizada" : `Bonificación agregada para ${quien}`, {
+          position: SnotifyPosition.rightTop,
+        });
+        this._despuesDeGuardar();
+      },
+      error: (e: unknown) => this._error(mensajeErrorComercial(e, "No se pudo guardar la bonificación")),
+    });
+  }
+
+  /** Abre una bonificación especial en el formulario para editarla. */
+  editarBonif(p: IPromocion): void {
+    this.cancelar();
+    this.editandoPromo = p;
+    this.clase = "B";
+    this.tab = TAB_AGREGAR;
+    const d = p.destinos[0];
+    const todos = p.DESTINO === "T";
+    const porTipo = d?.TIPO === "K";
+    const valor = String(d?.VALOR ?? "").trim();
+    const fin = p.FECHA_FIN ? p.FECHA_FIN.slice(0, 10) : null;
+    this.form.patchValue(
+      {
+        para: todos ? "T" : porTipo ? "K" : "C",
+        tipoCliente: porTipo ? valor : "",
+        cliente: porTipo ? "" : valor,
+        clienteNombre: porTipo ? "" : d?.DESCRIPCION || "",
+        fechaInicio: p.FECHA_INICIO.slice(0, 10),
+        fechaFin: fin === SIN_VENCIMIENTO ? null : fin,
+        activa: p.ACTIVA === "S",
+      },
+      { emitEvent: false }
+    );
+    this._ajustarPara();
+    if (!porTipo && !todos) setTimeout(() => this.buscadorCliente?.fijarTexto(d?.DESCRIPCION ? `${valor} - ${d.DESCRIPCION}` : valor));
+    this._catalogos.todosLosArticulos().subscribe((arts) => {
+      const primero = arts.find((a) => a.ARTICULO === String(p.productos[0]?.VALOR ?? "").trim());
+      this.lineaBonif = primero?.CLASIFICACION_3 || "";
+      this._cargarLineaBonif(() => {
+        this.compra = p.productos.map((x) => ({ articulo: String(x.VALOR).trim(), porCada: Number(x.CANTIDAD_MIN) || null }));
+        this.regalosFilas = p.bonificados.map((b) => ({ articulo: String(b.ARTICULO).trim(), cantidad: Number(b.CANTIDAD) || null }));
+      });
+    });
+  }
+
+  /** "4 × ENDAL + 4 × BRAVECTO 1 MES 45 MG". */
+  textoBonificados(p: IPromocion): string {
+    return p.bonificados.map((b) => `${Number(b.CANTIDAD)} × ${b.ARTICULO_DESCRIPCION || b.ARTICULO}`).join(" + ");
+  }
+
+  /** "por cada 8" o, si cambia según el producto, "por cada 4 u 8". */
+  porCadaTexto(productos: { porCada: number }[]): string {
+    const valores = [...new Set(productos.map((p) => p.porCada))].sort((a, b) => a - b);
+    return `por cada ${valores.join(" u ")}`;
+  }
+
+  nombresProductos(productos: { nombre: string }[], max = 4): string {
+    const nombres = productos.map((p) => p.nombre);
+    return nombres.length > max ? `${nombres.slice(0, max).join(", ")} y ${nombres.length - max} más` : nombres.join(", ");
+  }
+
+  fechaCorta(iso: string | null | undefined): string {
+    if (!iso) return "";
+    const [a, m, d] = iso.slice(0, 10).split("-");
+    return `${d}/${m}/${a}`;
+  }
+
+  /** A quién va una promoción: nombre del tipo de cliente o el cliente. */
+  destinoTexto(p: IPromocion): string {
+    if (p.DESTINO === "T") return "Todos los clientes";
+    return p.destinos
+      .map((d) => (d.TIPO === "K" ? `Tipo ${this.nombreTipo(d.VALOR)}` : `${String(d.VALOR).trim()}${d.DESCRIPCION ? " - " + d.DESCRIPCION : ""}`))
+      .join(", ");
+  }
+
+  /** Bonificaciones especiales que pasan los filtros de la lista. */
+  get bonifEspecialesFiltradas(): IPromocion[] {
+    const q = this.filtroTexto.trim().toUpperCase();
+    return this.bonifEspeciales
+      .filter((p) => !this.filtroEstado || p.ESTADO === this.filtroEstado)
+      .filter((p) => !q || `${this.destinoTexto(p)} ${this.describirPromo(p)}`.toUpperCase().includes(q));
+  }
+
   // ------------------------------------------------------------ lista
 
   cargar(): void {
     this._promos.getPromociones({}).subscribe({
       next: (ps) => {
         this.promosTipo = ps.filter((p) => p.DESTINO === "K" && (p.DESCRIPCION || "").trim() === MARCA_TIPO);
+        const especial = (p: IPromocion) => (p.DESCRIPCION || "").trim() === MARCA_BONIF;
+        this.bonifEspeciales = ps.filter((p) => p.TIPO === "B" && especial(p));
+        // Origen de los regalos válidos: toda bonificación activa y vigente, también las creadas aquí
+        // (así se pueden editar aunque la promoción de la que salieron se haya desactivado).
+        this.promosBonif = ps.filter(
+          (p) =>
+            p.TIPO === "B" &&
+            p.ACTIVA === "S" &&
+            (p.ESTADO === "VIGENTE" || p.ESTADO === "PROGRAMADA") &&
+            p.bonificados?.length > 0
+        );
+        this._actualizarRegalos();
         this.aplicarFiltros();
       },
       error: () => undefined,
@@ -379,6 +767,12 @@ export class CondicionesClientePageComponent implements OnInit {
   describirPromo(p: IPromocion): string {
     const prod = p.productos[0];
     if (!prod) return p.TITULO;
+    if (p.TIPO === "B") {
+      const productos = p.productos.map((x) => ({ nombre: x.VALOR_DESCRIPCION || x.VALOR, porCada: Number(x.CANTIDAD_MIN) || 1 }));
+      let texto = `${this.nombresProductos(productos, 3)}: ${this.porCadaTexto(productos)} se regala ${this.textoBonificados(p)}`;
+      if (p.FECHA_FIN && p.FECHA_FIN.slice(0, 10) !== SIN_VENCIMIENTO) texto += ` · vigente hasta ${this.fechaCorta(p.FECHA_FIN)}`;
+      return texto;
+    }
     const alcanceTexto =
       p.productos.length > 1
         ? p.TITULO.split(" · ").slice(1).join(" · ") || `${p.productos.length} productos`
@@ -413,6 +807,7 @@ export class CondicionesClientePageComponent implements OnInit {
   }
 
   guardar(): void {
+    if (this.clase === "B") return this._guardarBonificacion();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       const errores = this.form.errors ?? {};
@@ -449,6 +844,12 @@ export class CondicionesClientePageComponent implements OnInit {
       if (!this.seleccionados.length) return this._aviso("Marque al menos un producto");
     }
 
+    this._guardarCondicion(f, body, extra);
+  }
+
+  /** Guarda la condición (descuento máximo / precio especial) por cliente o por tipo. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private _guardarCondicion(f: any, body: ICondicionClienteBody, extra: { clienteNombre: string; valorDescripcion: string }): void {
     if (f.para === "K") {
       const parcial = body.alcance !== "A" && this.seleccionados.length < this.articulosAlcance.length;
       this._guardarPorTipo(body, f.tipoCliente, f.valorDescripcion, parcial ? this.seleccionados : null);
@@ -602,6 +1003,7 @@ export class CondicionesClientePageComponent implements OnInit {
   }
 
   editar(c: ICondicionCliente): void {
+    this.clase = "C";
     this.editando = c;
     this.editandoPromo = null;
     this.tab = TAB_AGREGAR;
@@ -645,6 +1047,7 @@ export class CondicionesClientePageComponent implements OnInit {
   }
 
   private _editarPromoComo(p: IPromocion, prod: IPromocion["productos"][number]): void {
+    this.clase = "C";
     this.editando = null;
     this.editandoPromo = p;
     this.tab = TAB_AGREGAR;
@@ -671,7 +1074,7 @@ export class CondicionesClientePageComponent implements OnInit {
   }
 
   quitarPromo(p: IPromocion): void {
-    this._confirmar(`¿Quitar "${this.describirPromo(p)}" para ${p.destinos.map((d) => this.nombreTipo(d.VALOR)).join(", ")}?`, () =>
+    this._confirmar(`¿Quitar "${this.describirPromo(p)}" para ${this.destinoTexto(p)}?`, () =>
       this._promos.deletePromocion(p.ID).subscribe({
         next: (r) => {
           if (!r.success) return this._error(r.errors?.join(". ") || "No se pudo quitar");
@@ -721,6 +1124,14 @@ export class CondicionesClientePageComponent implements OnInit {
     this._ajustarPrecioEspecial();
     this.articulosAlcance = [];
     this.filtroProductos = "";
+    this.clase = "C";
+    this.lineaBonif = "";
+    this.compra = [{ articulo: null, porCada: null }];
+    this.regalosFilas = [{ articulo: null, cantidad: null }];
+    this.opcionesLinea = [];
+    this._artsLinea.clear();
+    this.regalosValidos = [];
+    this.opcionesRegalo = [];
     this.buscadorCliente?.limpiar(false);
     this.buscadorArticulo?.limpiar(false);
   }

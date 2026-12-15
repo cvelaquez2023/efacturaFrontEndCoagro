@@ -45,6 +45,7 @@ const condicionesClientePage = "condiciones-cliente";
 const promocionesPage = "promociones";
 const consultaPreciosPage = "consulta-precios";
 const acercaDePage = "acerca-de";
+const clientesPotencialesPage = "clientes-potenciales";
 
 export const PATHS_FR_PAGES = {
   moduloFR: {
@@ -230,5 +231,9 @@ export const PATHS_FR_PAGES = {
   acercaDe: {
     withSlash: `/${ModuloFRPage}/${acercaDePage}`,
     onLyPath: acercaDePage,
+  },
+  clientesPotenciales: {
+    withSlash: `/${ModuloFRPage}/${clientesPotencialesPage}`,
+    onLyPath: clientesPotencialesPage,
   },
 };

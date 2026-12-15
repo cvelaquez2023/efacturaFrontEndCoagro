@@ -18,8 +18,9 @@ import {
   LineasNegocioClientesService,
 } from "../../../condiciones-comerciales-shared/lineas-negocio-clientes.service";
 
-/** A qué artículos aplica un registro nuevo: uno solo, o todos los de una familia / línea. */
-export type AplicarA = "articulo" | "familia" | "linea";
+/** A qué artículos aplica un registro nuevo: uno solo, los de una familia / línea, o varios elegidos
+ *  (por texto en el nombre, p. ej. CREDELIO, y/o agregados uno por uno). */
+export type AplicarA = "articulo" | "familia" | "linea" | "productos";
 
 /** Resultado de crear un registro por cada artículo de la familia / línea. */
 export interface IResumenGrupo {
@@ -89,7 +90,14 @@ export class BonDescDialogComponent implements OnInit {
   grupoLinea = "";
   familias: ICodigoNombre[] = [];
   lineas: ICodigoNombre[] = [];
+  /** Productos marcados (los que se guardan): candidatos menos los desmarcados. */
   articulosGrupo: IArticuloClasif[] = [];
+  /** Productos de la familia / línea / texto (y los agregados a mano), con su casilla. */
+  candidatos: IArticuloClasif[] = [];
+  desmarcados = new Set<string>();
+  /** "Varios productos": texto que debe contener el nombre (p. ej. CREDELIO). */
+  textoNombre = "";
+  private _agregados: IArticuloClasif[] = [];
   cargandoArticulos = false;
   progreso = { hechos: 0, total: 0 };
   resumen: IResumenGrupo | null = null;
@@ -210,18 +218,56 @@ export class BonDescDialogComponent implements OnInit {
       control.updateValueAndValidity();
     }
     this.resumen = null;
+    this.desmarcados.clear();
     this.actualizarGrupo();
   }
 
-  /** Artículos de la familia y/o línea elegidas. */
+  /** Candidatos según la familia / línea, o el texto del nombre + los agregados; y los marcados. */
   actualizarGrupo(): void {
-    if (!this.porGrupo || (!this.grupoFamilia && !this.grupoLinea)) {
-      this.articulosGrupo = [];
-      return;
+    if (!this.porGrupo) {
+      this.candidatos = [];
+    } else if (this.aplicarA === "productos") {
+      const q = this.textoNombre.trim().toUpperCase();
+      const porTexto = q.length >= 3 ? this._articulos.filter((a) => a.descripcion.toUpperCase().includes(q)) : [];
+      const vistos = new Set<string>();
+      this.candidatos = [...porTexto, ...this._agregados]
+        .filter((a) => !vistos.has(a.codigo) && !!vistos.add(a.codigo))
+        .sort((a, b) => a.descripcion.localeCompare(b.descripcion));
+    } else if (!this.grupoFamilia && !this.grupoLinea) {
+      this.candidatos = [];
+    } else {
+      this.candidatos = this._articulos.filter(
+        (a) => (!this.grupoFamilia || a.familia === this.grupoFamilia) && (!this.grupoLinea || a.linea === this.grupoLinea)
+      );
     }
-    this.articulosGrupo = this._articulos.filter(
-      (a) => (!this.grupoFamilia || a.familia === this.grupoFamilia) && (!this.grupoLinea || a.linea === this.grupoLinea)
-    );
+    this.articulosGrupo = this.candidatos.filter((a) => !this.desmarcados.has(a.codigo));
+  }
+
+  /** Familia / línea nueva: vuelven a quedar todos marcados. */
+  cambiarGrupo(): void {
+    this.desmarcados.clear();
+    this.actualizarGrupo();
+  }
+
+  /** "Varios productos": agrega uno desde el buscador (queda marcado). */
+  agregarProducto(item: ICodigoNombre | null): void {
+    if (!item) return;
+    const codigo = String(item.codigo).trim();
+    const art = this._articulos.find((a) => a.codigo === codigo) ?? { codigo, descripcion: item.nombre, familia: "", linea: "" };
+    if (!this._agregados.some((a) => a.codigo === codigo)) this._agregados.push(art);
+    this.desmarcados.delete(codigo);
+    this.actualizarGrupo();
+  }
+
+  marcar(a: IArticuloClasif, marcado: boolean): void {
+    if (marcado) this.desmarcados.delete(a.codigo);
+    else this.desmarcados.add(a.codigo);
+    this.actualizarGrupo();
+  }
+
+  marcarTodos(marcado: boolean): void {
+    this.desmarcados = marcado ? new Set() : new Set(this.candidatos.map((a) => a.codigo));
+    this.actualizarGrupo();
   }
 
   get campos(): ICampoBD[] {
@@ -294,7 +340,7 @@ export class BonDescDialogComponent implements OnInit {
         ? this.articulosGrupo.map((a) => ({ codigo: a.codigo, descripcion: a.descripcion }))
         : [{ codigo: String(body["articulo"] ?? ""), descripcion: "" }];
       if (!linea.clientes.length || !articulos.length || !articulos[0].codigo) {
-        this.errores = [!linea.clientes.length ? "La línea no tiene clientes en rutas." : "Elija el artículo."];
+        this.errores = [!linea.clientes.length ? "La línea no tiene clientes en rutas." : this.porGrupo ? "Marque al menos un producto." : "Elija el artículo."];
         return;
       }
       if (linea.clientes.length * articulos.length > MAX_REGISTROS) {
@@ -345,7 +391,11 @@ export class BonDescDialogComponent implements OnInit {
     const articulos = this.articulosGrupo;
     if (!articulos.length) {
       this.errores = [
-        this.grupoFamilia || this.grupoLinea
+        this.candidatos.length
+          ? "Marque al menos un producto."
+          : this.aplicarA === "productos"
+          ? "Escriba parte del nombre o agregue productos."
+          : this.grupoFamilia || this.grupoLinea
           ? "La familia / línea elegida no tiene artículos."
           : "Elija una familia o una línea.",
       ];

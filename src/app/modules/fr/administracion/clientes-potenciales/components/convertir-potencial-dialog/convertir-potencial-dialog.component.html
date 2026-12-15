@@ -1,0 +1,44 @@
+<div class="fr-page dialogo">
+  <h2 mat-dialog-title><mat-icon>how_to_reg</mat-icon> Convertir cliente potencial</h2>
+
+  <div mat-dialog-content>
+    <p class="potencial">
+      <strong>{{ nombrePotencial }}</strong> <span class="codigo">({{ p.COD_CLT }})</span><br />
+      Indique el código que se le dio al crearlo en Softland. Se le pasan la ruta, el día, las visitas y las cotizaciones,
+      y se borra el provisional.
+    </p>
+
+    <mat-form-field appearance="outline" class="campo" floatLabel="always">
+      <mat-label>Buscar cliente en el ERP</mat-label>
+      <input matInput [(ngModel)]="texto" (ngModelChange)="escribio($event)" [matAutocomplete]="auto" [disabled]="convirtiendo"
+        autocomplete="off" placeholder="Código o nombre del cliente" />
+      <mat-icon matSuffix>search</mat-icon>
+      <mat-hint>{{ buscando ? "Buscando…" : sinResultados ? "Sin resultados con ese texto" : "Solo clientes activos" }}</mat-hint>
+      <mat-autocomplete #auto="matAutocomplete" [displayWith]="mostrar" (optionSelected)="elegir($event)">
+        <mat-option *ngFor="let o of opciones" [value]="o">
+          <strong>{{ o.CLIENTE }}</strong> – {{ o.NOMBRE }}
+          <small class="alias" *ngIf="o.ALIAS && o.ALIAS !== o.NOMBRE"> · {{ o.ALIAS }}</small>
+        </mat-option>
+      </mat-autocomplete>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="campo" floatLabel="always">
+      <mat-label>Código real en Softland</mat-label>
+      <input matInput [(ngModel)]="codigo" (ngModelChange)="cambioCodigo()" [disabled]="convirtiendo" required autocomplete="off"
+        placeholder="Elíjalo en el buscador o escríbalo" (keyup.enter)="convertir()" />
+      <mat-hint *ngIf="elegido">{{ elegido.NOMBRE }}</mat-hint>
+    </mat-form-field>
+
+    <div class="progreso" *ngIf="convirtiendo">
+      <mat-spinner diameter="24"></mat-spinner>
+      <span>Convirtiendo y cargando los datos a la app… puede tardar hasta 30 segundos. No cierre esta ventana.</span>
+    </div>
+  </div>
+
+  <div mat-dialog-actions align="end">
+    <button mat-stroked-button type="button" [disabled]="convirtiendo" (click)="cancelar()">Cancelar</button>
+    <button mat-raised-button type="button" color="primary" [disabled]="!codigo.trim() || convirtiendo" (click)="convertir()">
+      <mat-icon>how_to_reg</mat-icon> {{ convirtiendo ? "Convirtiendo…" : "Convertir" }}
+    </button>
+  </div>
+</div>

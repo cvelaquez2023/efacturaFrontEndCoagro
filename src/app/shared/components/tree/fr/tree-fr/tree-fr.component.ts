@@ -48,6 +48,24 @@ const TREE_DATA: FrNode[] = [
     ],
   },
   {
+    name: "Ofertas y Descuentos",
+    constante: "demo",
+    children: [
+      {
+        name: "Bonificaciones y Descuentos",
+        constante: "_bonificacionesDescuentos",
+      },
+      {
+        name: "Promociones y Descuentos de Temporada",
+        constante: "_promociones",
+      },
+      {
+        name: "Consulta de Precios",
+        constante: "_consultaPrecios",
+      },
+    ],
+  },
+  {
     name: "Reportes",
     constante: "demo",
     children: [
@@ -148,6 +166,10 @@ const TREE_DATA: FrNode[] = [
         constante: "_clientes",
       },
       {
+        name: "Clientes potenciales",
+        constante: "_clientesPotenciales",
+      },
+      {
         name: "Artículos",
         constante: "_articulos",
       },
@@ -198,22 +220,6 @@ const TREE_DATA: FrNode[] = [
       {
         name: "Metas de Venta y Cobro",
         constante: "_metasVentaCobro",
-      },
-      {
-        name: "Bonificaciones y Descuentos",
-        constante: "_bonificacionesDescuentos",
-      },
-      {
-        name: "Condiciones Especiales por Cliente",
-        constante: "_condicionesCliente",
-      },
-      {
-        name: "Promociones y Descuentos de Temporada",
-        constante: "_promociones",
-      },
-      {
-        name: "Consulta de Precios",
-        constante: "_consultaPrecios",
       },
     ],
   },
@@ -413,6 +419,9 @@ export class TreeFrComponent implements OnInit {
         break;
       case "_consultaPrecios":
         void this._router.navigateByUrl(PATHS_FR_PAGES.consultaPrecios.withSlash);
+        break;
+      case "_clientesPotenciales":
+        void this._router.navigateByUrl(PATHS_FR_PAGES.clientesPotenciales.withSlash);
         break;
       case "_acercaDe":
         void this._router.navigateByUrl(PATHS_FR_PAGES.acercaDe.withSlash);
